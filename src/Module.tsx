@@ -12,5 +12,6 @@ export default defineModule({
   accent: { base: '#F97316', soft: '#FFF7ED', strong: '#C2410C' },
   icon: 'zap',
   requiredPlan: 'premium',
+  requiredRoles: ['Farmer', 'TenantAdmin', 'PlatformAdmin'],
   slots: moduleSlots as never,
 });

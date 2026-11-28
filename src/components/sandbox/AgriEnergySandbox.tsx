@@ -82,6 +82,14 @@ export const AgriEnergySandbox: React.FC = () => {
   const { t } = useTranslation();
   const viewer = useViewerOptional();
   const selectedEntityId = viewer?.selectedEntityId ?? null;
+  // Only trackers are relevant to this panel. When another entity type is
+  // selected (parcel, device, ...) stay quiet instead of polling a 404.
+  // A missing type is still attempted (selections made without type metadata).
+  const selectedEntityType = viewer?.selectedEntityType ?? null;
+  const trackerId =
+    selectedEntityId && (!selectedEntityType || selectedEntityType.includes('AgriEnergyTracker'))
+      ? selectedEntityId
+      : null;
 
   const [status, setStatus] = useState<TrackerStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -92,14 +100,14 @@ export const AgriEnergySandbox: React.FC = () => {
   const [simResult, setSimResult] = useState<any>(null);
 
   const fetchStatus = useCallback(async () => {
-    if (!selectedEntityId) {
+    if (!trackerId) {
       setStatus(null);
       setStatusError(null);
       return;
     }
     try {
       const res = await fetchWithAuth(
-        `/api/agrienergy/status?tracker_id=${encodeURIComponent(selectedEntityId)}`
+        `/api/agrienergy/status?tracker_id=${encodeURIComponent(trackerId)}`
       );
       if (res.ok) {
         const data = await res.json();
@@ -113,19 +121,19 @@ export const AgriEnergySandbox: React.FC = () => {
       setStatus(null);
       setStatusError(t('agrienergy.panel.noData'));
     }
-  }, [selectedEntityId, t]);
+  }, [trackerId, t]);
 
   useEffect(() => {
     fetchStatus();
-    if (!selectedEntityId) return;
+    if (!trackerId) return;
     const id = setInterval(fetchStatus, STATUS_POLL_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [selectedEntityId, fetchStatus]);
+  }, [trackerId, fetchStatus]);
 
   // Reset simulation when entity changes
   useEffect(() => {
     setSimResult(null);
-  }, [selectedEntityId]);
+  }, [trackerId]);
 
   const runSimulation = async () => {
     setSimLoading(true);
@@ -134,7 +142,7 @@ export const AgriEnergySandbox: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           tracker: {
-            id: selectedEntityId || 'tracker-01',
+            id: trackerId || 'tracker-01',
             panel_width: 2.0,
             panel_length: 4.0,
             capacity_w: 1000,
@@ -174,6 +182,9 @@ export const AgriEnergySandbox: React.FC = () => {
     );
   }
 
+  // Another module's entity is selected — this panel has nothing to show
+  if (!trackerId) return null;
+
   // Entity selected but no data yet
   if (!status && !statusError) {
     return (
@@ -208,14 +219,15 @@ export const AgriEnergySandbox: React.FC = () => {
       {/* 1. TrackerDashboard (always expanded) */}
       {status && <TrackerDashboard status={status} />}
 
-      {/* 2. Manual Controls (collapsible) */}
+      {/* 2. Manual Controls (collapsible) — keyed so sliders resync on tracker change */}
       {status && (
         <CollapsibleSection
           title={t('agrienergy.manual.title')}
           icon={React.createElement(Zap, { size: 14, className: 'text-amber-500' })}
         >
           <ManualControls
-            trackerId={selectedEntityId}
+            key={trackerId}
+            trackerId={trackerId}
             currentTilt={status.orientation.tilt}
             currentAzimuth={status.orientation.azimuth}
             onApplied={fetchStatus}
@@ -229,7 +241,7 @@ export const AgriEnergySandbox: React.FC = () => {
         icon={React.createElement(FlaskConical, { size: 14, className: 'text-blue-500' })}
       >
         <AlgorithmPanel
-          trackerId={selectedEntityId}
+          trackerId={trackerId}
           currentAlgorithmId={status?.active_algorithm_id}
           onSaved={fetchStatus}
         />
@@ -241,7 +253,7 @@ export const AgriEnergySandbox: React.FC = () => {
         icon={React.createElement(Zap, { size: 14, className: 'text-purple-500' })}
       >
         <ConfigureSignals
-          trackerId={selectedEntityId}
+          trackerId={trackerId}
           currentMapping={status?.signal_mapping}
           onSaved={fetchStatus}
         />
