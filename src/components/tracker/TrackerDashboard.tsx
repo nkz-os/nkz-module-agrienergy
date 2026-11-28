@@ -49,10 +49,10 @@ function getTrackerHealth(
   return 'offline';
 }
 
-/** Simple SVG compass showing panel azimuth direction */
-const MiniCompass: React.FC<{ azimuth: number; tilt: number }> = ({ azimuth, tilt }) => {
-  const needleAngle = azimuth - 90; // CSS rotation: 0=East, we want 0=North
-  const tiltScale = Math.max(0.3, 1 - Math.abs(tilt) / 90);
+/** Simple SVG compass showing the panel azimuth direction (0=N, clockwise) */
+const MiniCompass: React.FC<{ azimuth: number }> = ({ azimuth }) => {
+  // The needle points up (North) at rotation 0, so the rotation equals the
+  // azimuth. SVG rotate() is clockwise on screen, matching the compass.
   return (
     <svg width="64" height="64" viewBox="0 0 64 64" className="mx-auto">
       {/* Outer ring */}
@@ -63,15 +63,48 @@ const MiniCompass: React.FC<{ azimuth: number; tilt: number }> = ({ azimuth, til
       <text x="32" y="60" textAnchor="middle" fontSize="7" className="fill-gray-400 dark:fill-gray-500">S</text>
       <text x="6" y="35" textAnchor="middle" fontSize="7" className="fill-gray-400 dark:fill-gray-500">W</text>
       {/* Panel direction needle */}
-      <g transform={`rotate(${needleAngle}, 32, 32)`}>
-        <line x1="32" y1="32" x2="32" y2={32 - 20 * tiltScale} stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
-        <polygon points="32,10 28,18 36,18" fill="#3b82f6" opacity={tiltScale} />
+      <g transform={`rotate(${azimuth}, 32, 32)`}>
+        <line x1="32" y1="32" x2="32" y2="14" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
+        <polygon points="32,8 28,16 36,16" fill="#3b82f6" />
       </g>
       {/* Center dot */}
       <circle cx="32" cy="32" r="2.5" fill="#3b82f6" />
     </svg>
   );
 };
+
+/** Units per sensor context key (UN/CEFACT-friendly display units) */
+const SENSOR_UNITS: Record<string, string> = {
+  'weather.ghi': 'W/m\u00B2',
+  'weather.dni': 'W/m\u00B2',
+  'weather.dhi': 'W/m\u00B2',
+  'weather.temperature': '\u00B0C',
+  'weather.wind_speed': 'm/s',
+  'weather.humidity': '%',
+  'sensors.leaf_temperature': '\u00B0C',
+  'sensors.par_under_panel': '\u00B5mol/m\u00B2/s',
+  'crop.leaf_temperature': '\u00B0C',
+  'crop.par': '\u00B5mol/m\u00B2/s',
+};
+
+/** Display precision per sensor context key */
+const SENSOR_DECIMALS: Record<string, number> = {
+  'weather.ghi': 0,
+  'weather.dni': 0,
+  'weather.dhi': 0,
+  'sensors.par_under_panel': 0,
+  'crop.par': 0,
+  'crop.stress_index': 2,
+};
+
+/** Format a sensor value with its unit; missing values render as an em dash */
+function formatSensorValue(key: string, value: number): string {
+  if (value == null || !Number.isFinite(value)) return '\u2014';
+  const decimals = SENSOR_DECIMALS[key] ?? 1;
+  const unit = SENSOR_UNITS[key] ?? '';
+  const formatted = value.toFixed(decimals);
+  return unit ? `${formatted} ${unit}` : formatted;
+}
 
 /** Icon mapping for known sensor context keys */
 const SENSOR_ICONS: Record<string, React.ReactNode> = {
@@ -161,7 +194,7 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
           <ul className="mt-1 space-y-0.5">
             {status.signal_faults!.map((key) => (
               <li key={key} className="text-[10px] font-mono text-red-600 dark:text-red-400">
-                {t(`agrienergy.sensorLabels.${key}` as any) || key}
+                {t(`agrienergy.sensorLabels.${key}` as any, { defaultValue: key })}
               </li>
             ))}
           </ul>
@@ -181,7 +214,7 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
         />
         <GaugeCard
           label={t('agrienergy.dashboard.power')}
-          value={status.power.measured_w ?? 0}
+          value={status.power.measured_w ?? null}
           max={maxPower}
           unit={t('agrienergy.panel.W')}
           color="#10b981"
@@ -189,7 +222,7 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
         />
         <GaugeCard
           label="GHI"
-          value={ghi ?? 0}
+          value={ghi}
           max={1200}
           unit="W/m\u00B2"
           color="#f59e0b"
@@ -207,7 +240,7 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
             </span>
           </div>
           <div className="flex items-center gap-3">
-            <MiniCompass azimuth={status.orientation.azimuth} tilt={status.orientation.tilt} />
+            <MiniCompass azimuth={status.orientation.azimuth} />
             <div className="flex-1 space-y-1">
               <div className="flex justify-between text-xs">
                 <span className="text-gray-500 dark:text-gray-400">{t('agrienergy.panel.tilt')}</span>
@@ -302,10 +335,10 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
             </div>
             <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
               {sensorEntries.map(([key, value]) => {
-                const sensorLabel = t(`agrienergy.sensorLabels.${key}` as any) || key;
+                const sensorLabel = t(`agrienergy.sensorLabels.${key}` as any, { defaultValue: key });
                 const icon = SENSOR_ICONS[key] || React.createElement(Activity, { size: 12, className: 'text-gray-400' });
                 const colorClass = getSensorColor(key, value);
-                const displayVal = value != null && Number.isFinite(value) ? value.toFixed(1) : '\u2014';
+                const displayVal = formatSensorValue(key, value);
 
                 return (
                   <div key={key} className="flex items-center gap-1.5 text-xs">

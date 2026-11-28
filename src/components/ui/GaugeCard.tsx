@@ -6,7 +6,8 @@ import React from 'react';
 
 interface GaugeCardProps {
   label: string;
-  value: number;
+  /** Current value; null/NaN renders the "no data" state instead of a false zero */
+  value: number | null;
   max: number;
   unit: string;
   color?: string;
@@ -33,7 +34,10 @@ function describeArc(cx: number, cy: number, r: number, startAngle: number, endA
   const start = polarToCartesian(cx, cy, r, startAngle);
   const end = polarToCartesian(cx, cy, r, endAngle);
   const largeArc = startAngle - endAngle > Math.PI ? 1 : 0;
-  return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y}`;
+  // sweep=1: clockwise on screen. polarToCartesian uses the math convention
+  // (y up), so sweep=0 would draw the arc through the BOTTOM of the circle and
+  // off the viewBox; sweep=1 draws the intended top semicircle.
+  return `M ${start.x.toFixed(3)} ${start.y.toFixed(3)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(3)} ${end.y.toFixed(3)}`;
 }
 
 export const GaugeCard: React.FC<GaugeCardProps> = ({
@@ -45,20 +49,26 @@ export const GaugeCard: React.FC<GaugeCardProps> = ({
   icon,
   min = 0,
 }) => {
+  const hasValue = value != null && Number.isFinite(value);
   const range = max - min;
-  const clampedValue = Math.max(min, Math.min(max, value));
-  const fraction = range > 0 ? (clampedValue - min) / range : 0;
+  const clampedValue = hasValue ? Math.max(min, Math.min(max, value)) : min;
+  const fraction = hasValue && range > 0 ? (clampedValue - min) / range : 0;
 
   // Arc goes from PI (left) to 0 (right) — semicircle
   const fillAngle = ARC_START_ANGLE - fraction * (ARC_START_ANGLE - ARC_END_ANGLE);
 
   const bgPath = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, ARC_START_ANGLE, ARC_END_ANGLE);
-  const fillPath = describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, ARC_START_ANGLE, fillAngle);
+  // Skip the fill arc when there is no value or the fraction is degenerate
+  // (a zero-length arc renders erratically).
+  const showFill = hasValue && fraction > 0;
+  const fillPath = showFill
+    ? describeArc(GAUGE_CX, GAUGE_CY, GAUGE_RADIUS, ARC_START_ANGLE, fillAngle)
+    : null;
 
-  const displayValue = Number.isFinite(value) ? value : 0;
+  const displayValue = hasValue ? (value as number) : null;
   const formattedValue =
-    Math.abs(displayValue) >= 1000
-      ? displayValue.toFixed(0)
+    displayValue == null
+      ? '\u2014'
       : Math.abs(displayValue) >= 100
         ? displayValue.toFixed(0)
         : displayValue.toFixed(1);
@@ -75,17 +85,16 @@ export const GaugeCard: React.FC<GaugeCardProps> = ({
           strokeLinecap="round"
           className="dark:stroke-gray-600"
         />
-        {/* Filled arc with transition */}
-        <path
-          d={fillPath}
-          fill="none"
-          stroke={color}
-          strokeWidth={GAUGE_STROKE}
-          strokeLinecap="round"
-          style={{
-            transition: 'stroke-dashoffset 0.6s ease-out',
-          }}
-        />
+        {/* Filled arc up to the current value */}
+        {fillPath && (
+          <path
+            d={fillPath}
+            fill="none"
+            stroke={color}
+            strokeWidth={GAUGE_STROKE}
+            strokeLinecap="round"
+          />
+        )}
       </svg>
       <div className="flex items-center gap-1 -mt-1">
         {icon && <span className="text-gray-500 dark:text-gray-400">{icon}</span>}

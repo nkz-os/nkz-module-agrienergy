@@ -177,7 +177,8 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
     }
   };
 
-  const getLabel = (key: string) => t(`agrienergy.sensorLabels.${key}` as any) || key;
+  const getLabel = (key: string) =>
+    t(`agrienergy.sensorLabels.${key}` as any, { defaultValue: key });
 
   // Only show rows for keys that are relevant (have at least basic keys)
   const activeRows = rows.filter(

@@ -12,8 +12,8 @@ declare module '@nekazari/sdk' {
     isAuthenticated: boolean;
     user: { id?: string; username?: string; email?: string; roles: string[]; tenant?: string } | null;
   };
-  export function useViewer(): { selectedEntityId: string | null; toggleLayer: (id: string) => void; selectEntity: (id: string, type?: string) => void };
-  export function useViewerOptional(): { selectedEntityId: string | null; toggleLayer: (id: string) => void; selectEntity: (id: string, type?: string) => void } | null;
+  export function useViewer(): { selectedEntityId: string | null; selectedEntityType: string | null; toggleLayer: (id: string) => void; selectEntity: (id: string, type?: string) => void };
+  export function useViewerOptional(): { selectedEntityId: string | null; selectedEntityType: string | null; toggleLayer: (id: string) => void; selectEntity: (id: string, type?: string) => void } | null;
   export function useTranslation(): { t: (key: string, opts?: any) => string };
   export { Trans, Translation } from 'react-i18next';
   export { default as i18n } from 'i18next';
