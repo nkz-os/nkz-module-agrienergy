@@ -1,9 +1,19 @@
-"""Closed-loop tracker evaluation: context -> algorithm -> Orion/MQTT actuation."""
+"""Tracker evaluation: context -> algorithm -> target orientation, and (opt-in) actuation.
+
+`compute_tracker_target` only reads; `actuate_tracker` is the only code that writes the
+orientation to the broker or sends a command. `evaluate_and_actuate_tracker` calls the
+second one only when AGRIENERGY_TRACKER_ACTUATION is on; it is off by default, so a
+tracker is never moved or overwritten unless an operator turns actuation on.
+"""
 
 from __future__ import annotations
 
 import logging
+import os
+from dataclasses import dataclass
 from datetime import datetime, timezone
+
+from shapely.geometry import shape
 
 from app.engines.algorithm_engine import AlgorithmEngine
 from app.engines.elevation import ElevationService
@@ -27,12 +37,74 @@ logger = logging.getLogger(__name__)
 TILT_TOLERANCE_DEG = 0.01
 
 
+ACTUATION_ENV = "AGRIENERGY_TRACKER_ACTUATION"
+
+
+def actuation_enabled() -> bool:
+    """True only when the operator turned actuation on; off when unset (fail-safe)."""
+    return os.getenv(ACTUATION_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+class TrackerLocationError(ValueError):
+    """The tracker has no usable location: no position can be computed for it."""
+
+
+def tracker_lat_lon(location) -> tuple[float, float]:
+    """(lat, lon) of a tracker location: Point, first MultiPoint, or Polygon centroid.
+
+    Accepts the NGSI-LD GeoProperty or its GeoJSON value. There is no default
+    position: a missing or malformed location raises TrackerLocationError.
+    """
+    value = location.get("value") if isinstance(location, dict) and "value" in location else location
+    if not isinstance(value, dict):
+        raise TrackerLocationError("location missing")
+    kind = value.get("type")
+    coords = value.get("coordinates")
+    try:
+        if kind == "Point":
+            lon, lat = coords[0], coords[1]
+        elif kind == "MultiPoint":
+            lon, lat = coords[0][0], coords[0][1]
+        elif kind in ("Polygon", "MultiPolygon"):
+            geom = shape(value)
+            if geom.is_empty:
+                raise TrackerLocationError(f"empty {kind}")
+            centroid = geom.centroid
+            lon, lat = centroid.x, centroid.y
+        else:
+            raise TrackerLocationError(f"unsupported location type {kind!r}")
+        return float(lat), float(lon)
+    except TrackerLocationError:
+        raise
+    except (TypeError, IndexError, KeyError, ValueError, AttributeError) as exc:
+        raise TrackerLocationError(f"malformed {kind} location") from exc
+
+
+@dataclass(frozen=True)
+class TrackerTarget:
+    """Result of one evaluation. Nothing in it has been written anywhere."""
+
+    tracker_id: str
+    current_tilt: float
+    current_azimuth: float
+    target_tilt: float
+    target_azimuth: float
+    control_status: str  # ok | degraded
+
+    @property
+    def unchanged(self) -> bool:
+        return (
+            abs(self.target_tilt - self.current_tilt) <= TILT_TOLERANCE_DEG
+            and angular_distance_deg(self.target_azimuth, self.current_azimuth) <= TILT_TOLERANCE_DEG
+        )
+
+
 def angular_distance_deg(a: float, b: float) -> float:
     """Shortest angular distance in degrees (wraps at 360)."""
     return abs((a - b + 180.0) % 360.0 - 180.0)
 
 
-async def evaluate_and_actuate_tracker(
+async def compute_tracker_target(
     orion,
     shadow_engine,
     tenant_id: str,
@@ -40,11 +112,11 @@ async def evaluate_and_actuate_tracker(
     ghi: float,
     dni: float,
     dhi: float,
-) -> None:
-    """Closed-loop step for a single tracker: context -> algorithm -> actuator.
+) -> TrackerTarget:
+    """Orientation the active algorithm asks for. Reads only: writes nothing, sends nothing.
 
-    Raises on corrupt input so the caller can isolate the failure (per-tracker
-    fail-safe); a healthy tracker in the same batch must still actuate.
+    Raises on corrupt input (TrackerLocationError for a missing or malformed location)
+    so the caller can isolate the failure per tracker.
     """
     tracker_id = tracker.get("id")
     parcel_id = tracker.get("hasAgriParcel", {}).get("object", "urn:ngsi-ld:AgriParcel:Default")
@@ -76,13 +148,7 @@ async def evaluate_and_actuate_tracker(
             p_azimuth = float(_mr[0]) if float(_mr[0]) != 0 or not p_azimuth else p_azimuth
             p_tilt = -float(_mr[1])
 
-    _loc = tracker.get("location", {}).get("value", {})
-    if _loc.get("type") == "MultiPoint" and _loc.get("coordinates"):
-        coords = _loc["coordinates"][0]
-        lat, lon = coords[1], coords[0]
-    else:
-        lat = float(_loc.get("coordinates", [43.0, -2.0])[1])
-        lon = float(_loc.get("coordinates", [43.0, -2.0])[0])
+    lat, lon = tracker_lat_lon(tracker.get("location"))
 
     parcel_slope = 0.0
     parcel_aspect = 180.0
@@ -210,15 +276,20 @@ async def evaluate_and_actuate_tracker(
             algo_result, p_tilt, p_azimuth, rotation_axis
         )
 
-    if (
-        abs(new_target_tilt - p_tilt) <= TILT_TOLERANCE_DEG
-        and angular_distance_deg(new_target_azimuth, p_azimuth) <= TILT_TOLERANCE_DEG
-    ):
+    target = TrackerTarget(
+        tracker_id=tracker_id,
+        current_tilt=p_tilt,
+        current_azimuth=p_azimuth,
+        target_tilt=new_target_tilt,
+        target_azimuth=new_target_azimuth,
+        control_status=control_status,
+    )
+    if target.unchanged:
         logger.info(
-            "Tracker %s: orientation unchanged (tilt=%.2f azimuth=%.2f), skipping",
+            "Tracker %s: orientation unchanged (tilt=%.2f azimuth=%.2f)",
             tracker_id, p_tilt, p_azimuth,
         )
-        return
+        return target
 
     spec = PVSpec(
         tilt=new_target_tilt, azimuth=new_target_azimuth,
@@ -253,6 +324,14 @@ async def evaluate_and_actuate_tracker(
         tracker_id, new_target_tilt, new_target_azimuth, shadow_res["area_m2"], stress_index,
     )
 
+    return target
+
+
+async def actuate_tracker(orion, tenant_id: str, tracker: dict, target: TrackerTarget) -> None:
+    """Write the target orientation and, with a linked device, send the command."""
+    tracker_id = target.tracker_id
+    new_target_tilt, new_target_azimuth = target.target_tilt, target.target_azimuth
+    control_status = target.control_status
     intent_attrs = {
         "targetTilt": prop(new_target_tilt),
         "targetAzimuth": prop(new_target_azimuth),
@@ -281,3 +360,26 @@ async def evaluate_and_actuate_tracker(
             f"MQTT command failed for tracker {tracker_id} (device {ref_device.strip()})"
         )
     await orion.append_entity_attrs(tracker_id, state_attrs)
+
+
+async def evaluate_and_actuate_tracker(
+    orion,
+    shadow_engine,
+    tenant_id: str,
+    tracker: dict,
+    ghi: float,
+    dni: float,
+    dhi: float,
+) -> TrackerTarget:
+    """Compute the target; actuate only when actuation is on and the target changed."""
+    target = await compute_tracker_target(orion, shadow_engine, tenant_id, tracker, ghi, dni, dhi)
+    if target.unchanged:
+        return target
+    if not actuation_enabled():
+        logger.info(
+            "Tracker %s: actuation off, would set tilt=%.1f azimuth=%.1f (tenant=%s)",
+            target.tracker_id, target.target_tilt, target.target_azimuth, tenant_id,
+        )
+        return target
+    await actuate_tracker(orion, tenant_id, tracker, target)
+    return target
