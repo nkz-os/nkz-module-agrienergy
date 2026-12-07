@@ -1,5 +1,6 @@
 """Tracker status, signal sources, and algorithm presets."""
 
+import logging
 from datetime import datetime, timezone
 
 import httpx
@@ -18,6 +19,7 @@ from app.models import (
     SignalSourceAttribute,
     SignalSourcesResponse,
     TrackerStatusResponse,
+    WouldSend,
 )
 from app.services.ngsi_helpers import (
     entity_name,
@@ -29,6 +31,10 @@ from app.services.ngsi_helpers import (
 from app.services.orion import get_entity_or_none
 from app.services.water_stress_reader import fetch_crop_health_state
 from app.services.signal_resolver import parse_signal_mapping, resolve_signal_mapping
+from app.engines.shadow_engine import ShadowEngine
+from app.services.tracker_evaluator import TrackerLocationError, compute_tracker_target
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["AgriEnergy Orchestrator"])
 
@@ -37,6 +43,8 @@ DEVICE_MEASUREMENT = "DeviceMeasurement"
 # The reading of a DeviceMeasurement is its numValue; a mapping points at that attribute.
 DEVICE_MEASUREMENT_VALUE_ATTR = "numValue"
 QUERY_PAGE = 1000
+# Irradiance used when no source is mapped for it; the same defaults as /notify.
+DEFAULT_IRRADIANCE = {"weather.ghi": 800.0, "weather.dni": 600.0, "weather.dhi": 200.0}
 
 
 @router.get("/status", response_model=TrackerStatusResponse)
@@ -82,6 +90,8 @@ async def get_tracker_status(
                 observed_at=state.shade_observed_at.astimezone(timezone.utc).isoformat(),
             )
 
+    would_send = await _would_send(orion, tenant_id, tracker, resolution.values)
+
     return TrackerStatusResponse(
         tracker_id=tracker_id,
         orientation=OrientationStatus(tilt=tilt, azimuth=azimuth),
@@ -93,7 +103,31 @@ async def get_tracker_status(
         control_status=control_status,
         signal_faults=resolution.missing_required,
         crop_shade=crop_shade,
+        would_send=would_send,
+        sensor_units=resolution.units,
         timestamp=datetime.utcnow().isoformat() + "Z",
+    )
+
+
+async def _would_send(orion, tenant_id: str, tracker: dict, mapped: dict) -> WouldSend:
+    """What the active algorithm would send now. Reads only; nothing is written or sent."""
+    assumed = [key for key in DEFAULT_IRRADIANCE if key not in mapped]
+    try:
+        target = await compute_tracker_target(
+            orion, ShadowEngine(), tenant_id, tracker,
+            DEFAULT_IRRADIANCE["weather.ghi"], DEFAULT_IRRADIANCE["weather.dni"],
+            DEFAULT_IRRADIANCE["weather.dhi"],
+        )
+    except TrackerLocationError:
+        return WouldSend(assumed_inputs=assumed, error="tracker_without_location")
+    except Exception:
+        logger.exception("would_send: evaluation failed for %s (tenant=%s)", tracker.get("id"), tenant_id)
+        return WouldSend(assumed_inputs=assumed, error="evaluation_failed")
+    return WouldSend(
+        tilt=target.target_tilt,
+        azimuth=target.target_azimuth,
+        control_status=target.control_status,
+        assumed_inputs=assumed,
     )
 
 

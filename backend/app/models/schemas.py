@@ -96,6 +96,16 @@ class CropShade(BaseModel):
     observed_at: str  # ISO UTC
 
 
+class WouldSend(BaseModel):
+    """Orientation the active algorithm would send now. Computed on request; never written
+    to the broker and never sent to the tracker (actuation is a separate, opt-in step)."""
+    tilt: Optional[float] = None  # signed, module convention (negative = stow side)
+    azimuth: Optional[float] = None
+    control_status: Optional[str] = None  # ok | degraded
+    assumed_inputs: List[str] = Field(default_factory=list)  # context keys not mapped: a default was used
+    error: Optional[str] = None  # why it could not be computed (e.g. tracker without location)
+
+
 class TrackerStatusResponse(BaseModel):
     """Response for GET /status: instant values for frontend panel and Cesium."""
     tracker_id: str
@@ -108,6 +118,8 @@ class TrackerStatusResponse(BaseModel):
     control_status: Optional[str] = None  # ok | degraded (from tracker or live signal faults)
     signal_faults: List[str] = Field(default_factory=list)  # required contextKeys currently missing
     crop_shade: Optional[CropShade] = None  # measured by crop-health from PAR sensors
+    would_send: Optional[WouldSend] = None
+    sensor_units: Dict[str, str] = Field(default_factory=dict)  # contextKey -> UN/CEFACT code, when known
     timestamp: str
 
 
