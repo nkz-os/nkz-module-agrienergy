@@ -104,15 +104,6 @@
       "required": "Obligatoria (estiba si no disponible)",
       "logger": "Logger"
     },
-    "sandbox": {
-      "title": "Simulació d'ombra",
-      "targetTiltLabel": "Angle objectiu d'inclinació",
-      "simulating": "Simulant...",
-      "runSimulation": "Executar simulació",
-      "resultsTitle": "Resultats de la simulació",
-      "expectedPowerLabel": "Potència esperada",
-      "shadowAreaLabel": "Àrea d'ombra (2.5D)"
-    },
     "sensorLabels": {
       "weather.ghi": "GHI",
       "weather.dni": "DNI",

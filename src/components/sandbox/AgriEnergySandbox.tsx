@@ -6,7 +6,7 @@
  */
 import { fetchWithAuth } from '../../services/fetchWithAuth';
 import React, { useState, useEffect, useCallback } from 'react';
-import { Card, Button } from '@nekazari/ui-kit';
+import { Card } from '@nekazari/ui-kit';
 import { SlotShell } from '@nekazari/viewer-kit';
 import { useTranslation, useViewerOptional } from '@nekazari/sdk';
 import { ChevronDown, ChevronRight, Zap, FlaskConical } from 'lucide-react';
@@ -99,11 +99,6 @@ export const AgriEnergySandbox: React.FC = () => {
   const [status, setStatus] = useState<TrackerStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  // Sandbox simulation state
-  const [targetTilt, setTargetTilt] = useState<number>(30);
-  const [simLoading, setSimLoading] = useState(false);
-  const [simResult, setSimResult] = useState<any>(null);
-
   const fetchStatus = useCallback(async () => {
     if (!trackerId) {
       setStatus(null);
@@ -134,49 +129,6 @@ export const AgriEnergySandbox: React.FC = () => {
     const id = setInterval(fetchStatus, STATUS_POLL_INTERVAL_MS);
     return () => clearInterval(id);
   }, [trackerId, fetchStatus]);
-
-  // Reset simulation when entity changes
-  useEffect(() => {
-    setSimResult(null);
-  }, [trackerId]);
-
-  const runSimulation = async () => {
-    setSimLoading(true);
-    try {
-      const res = await fetchWithAuth('/api/agrienergy/simulate', {
-        method: 'POST',
-        body: JSON.stringify({
-          tracker: {
-            id: trackerId || 'tracker-01',
-            panel_width: 2.0,
-            panel_length: 4.0,
-            capacity_w: 1000,
-            min_tilt: -60,
-            max_tilt: 60,
-            lat: 43.3,
-            lon: -2.0,
-            parent_parcel_id: 'parcel-01',
-          },
-          parcel: { id: 'parcel-01', slope: 5.0, aspect: 180.0 },
-          telemetry: {
-            timestamp: new Date().toISOString(),
-            ghi: status?.sensors['weather.ghi'] ?? 800,
-            dni: status?.sensors['weather.dni'] ?? 600,
-            dhi: status?.sensors['weather.dhi'] ?? 200,
-            actual_tilt: status?.orientation.tilt ?? 0,
-            actual_azimuth: status?.orientation.azimuth ?? 180,
-          },
-          target_tilt: targetTilt,
-        }),
-      });
-      const data = await res.json();
-      setSimResult(data);
-    } catch {
-      // Silently fail — no console.log in production
-    } finally {
-      setSimLoading(false);
-    }
-  };
 
   // No entity selected — show park overview
   if (!selectedEntityId) {
@@ -253,70 +205,6 @@ export const AgriEnergySandbox: React.FC = () => {
         </>
       )}
 
-      {/* 3. Sandbox simulation (collapsible) */}
-      <CollapsibleSection
-        title={t('agrienergy.sandbox.title')}
-        icon={React.createElement(FlaskConical, { size: 14, className: 'text-emerald-500' })}
-      >
-        <div className="space-y-3">
-          <div>
-            <div className="flex justify-between text-[10px] text-gray-500 dark:text-gray-400 mb-0.5">
-              <span>{t('agrienergy.sandbox.targetTiltLabel')}</span>
-              <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
-                {targetTilt}{t('agrienergy.panel.deg')}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-60}
-              max={60}
-              value={targetTilt}
-              onChange={(e) => setTargetTilt(Number(e.target.value))}
-              className="w-full h-1.5 bg-gray-200 dark:bg-gray-600 rounded-full appearance-none cursor-pointer accent-blue-500"
-            />
-            <div className="flex justify-between text-[9px] text-gray-400">
-              <span>-60{t('agrienergy.panel.deg')}</span>
-              <span>0{t('agrienergy.panel.deg')}</span>
-              <span>60{t('agrienergy.panel.deg')}</span>
-            </div>
-          </div>
-
-          <Button
-            onClick={runSimulation}
-            disabled={simLoading}
-            size="sm"
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
-          >
-            {simLoading ? t('agrienergy.sandbox.simulating') : t('agrienergy.sandbox.runSimulation')}
-          </Button>
-
-          {simResult && (
-            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-3">
-              <h4 className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                {t('agrienergy.sandbox.resultsTitle')}
-              </h4>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-gray-500 dark:text-gray-400 block text-[10px]">
-                    {t('agrienergy.sandbox.expectedPowerLabel')}
-                  </span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                    {simResult.expected_power_w?.toFixed(1) || 0} {t('agrienergy.panel.W')}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-gray-500 dark:text-gray-400 block text-[10px]">
-                    {t('agrienergy.sandbox.shadowAreaLabel')}
-                  </span>
-                  <span className="font-mono font-bold text-purple-600 dark:text-purple-400">
-                    {simResult.shadow_area_m2?.toFixed(2) || 0} m{'\u00B2'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </CollapsibleSection>
     </SlotShell>
   );
 };

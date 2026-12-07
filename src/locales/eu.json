@@ -104,15 +104,6 @@
       "required": "Beharrezkoa (ez badago, estiba)",
       "logger": "Logger"
     },
-    "sandbox": {
-      "title": "Itzal-simulazioa",
-      "targetTiltLabel": "Helburuko inklinazio-angelua",
-      "simulating": "Simulatzen...",
-      "runSimulation": "Simulazioa exekutatu",
-      "resultsTitle": "Simulazioaren emaitzak",
-      "expectedPowerLabel": "Espero den potentzia",
-      "shadowAreaLabel": "Itzal-azalera (2.5D)"
-    },
     "sensorLabels": {
       "weather.ghi": "GHI",
       "weather.dni": "DNI",

@@ -104,15 +104,6 @@
       "required": "Obligatoria (estiba si no disponible)",
       "logger": "Logger"
     },
-    "sandbox": {
-      "title": "Simulación de sombra",
-      "targetTiltLabel": "Ángulo objetivo de inclinación",
-      "simulating": "Simulando...",
-      "runSimulation": "Ejecutar simulación",
-      "resultsTitle": "Resultados de la simulación",
-      "expectedPowerLabel": "Potencia esperada",
-      "shadowAreaLabel": "Área de sombra (2.5D)"
-    },
     "sensorLabels": {
       "weather.ghi": "GHI",
       "weather.dni": "DNI",

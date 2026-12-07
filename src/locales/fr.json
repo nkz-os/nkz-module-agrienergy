@@ -104,15 +104,6 @@
       "required": "Obligatoire (mise à plat si indisponible)",
       "logger": "Logger"
     },
-    "sandbox": {
-      "title": "Simulation d'ombre",
-      "targetTiltLabel": "Angle d'inclinaison cible",
-      "simulating": "Simulation en cours...",
-      "runSimulation": "Lancer la simulation",
-      "resultsTitle": "Résultats de la simulation",
-      "expectedPowerLabel": "Puissance attendue",
-      "shadowAreaLabel": "Surface d'ombre (2.5D)"
-    },
     "sensorLabels": {
       "weather.ghi": "GHI",
       "weather.dni": "DNI",
