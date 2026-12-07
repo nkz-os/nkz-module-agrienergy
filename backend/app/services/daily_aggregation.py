@@ -10,12 +10,14 @@ from app.services.energy_integrator import trapezoidal_wh
 from app.services.finbridge_client import FinBridgeEmitter
 from app.services.ngsi_helpers import ref_agri_parcel_from_entity
 from app.services.orion import get_orion, prop, resolve_device_ref
-from app.services.subscriptions import PV_TYPE
+from app.services import solar_model as sm
 from app.services.timeseries_client import TimeseriesReaderClient
 
 logger = logging.getLogger(__name__)
 
-TRACKER_TYPES = ("AgriEnergyTracker", PV_TYPE)
+TRACKER_TYPES = sm.TRACKER_TYPES + sm.PV_TYPES
+# The daily Wh is never stored on the new SDM types (contract: not an attribute of them).
+_NO_BROKER_SNAPSHOT = (sm.TRACKER, sm.PV_DEVICE)
 
 
 def _day_window(target_day: date) -> tuple[datetime, datetime]:
@@ -84,7 +86,7 @@ async def aggregate_tracker_day(
         )
         result["finbridge"] = "emitted"
 
-    if write_orion:
+    if write_orion and tracker.get("type") not in _NO_BROKER_SNAPSHOT:
         orion = get_orion(tenant_id)
         try:
             await orion.append_entity_attrs(tracker_id, {

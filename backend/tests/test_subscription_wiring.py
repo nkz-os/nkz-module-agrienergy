@@ -24,17 +24,17 @@ def broker_configured(monkeypatch):
 
 def test_get_parks_creates_subscriptions_once(client, orion_world):
     client.get(f"{API}/parks")
-    assert len(orion_world.created_subscriptions) == 3
+    assert len(orion_world.created_subscriptions) == 5
     types = {s["entities"][0]["type"] for _, s in orion_world.created_subscriptions}
     assert types == {
-        "WeatherObserved", "AgriEnergyTracker",
+        "WeatherObserved", "SolarTracker", "PhotovoltaicDevice", "AgriEnergyTracker",
         "PhotovoltaicInstallation"}
     tenants = {t for t, _ in orion_world.created_subscriptions}
     assert tenants == {TENANT}
 
     # Second call: memoized, no new Orion writes
     client.get(f"{API}/parks")
-    assert len(orion_world.created_subscriptions) == 3
+    assert len(orion_world.created_subscriptions) == 5
 
 
 def test_existing_subscriptions_are_not_duplicated_after_a_restart(client, orion_world):
@@ -57,7 +57,7 @@ def test_create_park_also_ensures(client, orion_world):
     orion_world.add(make_parcel())
     client.post(f"{API}/parks",
                 json={"name": "P", "ref_agri_parcel": "urn:ngsi-ld:AgriParcel:p1"})
-    assert len(orion_world.created_subscriptions) == 3
+    assert len(orion_world.created_subscriptions) == 5
 
 
 def test_notification_url_in_subscription_body(client, orion_world):

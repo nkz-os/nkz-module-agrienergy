@@ -76,3 +76,20 @@ async def test_aggregate_skips_without_series():
     )
     assert result["skipped"] is True
     assert fin.emitted == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("etype", ["SolarTracker", "PhotovoltaicDevice"])
+async def test_new_sdm_types_get_no_broker_snapshot(monkeypatch, etype):
+    """The daily Wh is computed and emitted, but never written onto an SDM type."""
+    world = OrionWorld()
+    monkeypatch.setattr("app.services.daily_aggregation.get_orion", lambda t: FakeOrionClient(world, t))
+    tracker = {"id": f"urn:ngsi-ld:{etype}:t1", "type": etype,
+               "hasAgriParcel": {"object": "urn:ngsi-ld:AgriParcel:p1"}}
+    ts = FakeTimeseries([{"ts": "2026-06-25T10:00:00Z", "value": 500.0},
+                         {"ts": "2026-06-25T11:00:00Z", "value": 500.0}])
+    fin = FakeFinBridge()
+    result = await aggregate_tracker_day("tenant-a", tracker, date(2026, 6, 25), ts, fin)
+    assert result["generation_wh"] == 500.0
+    assert fin.emitted
+    assert world.appended == []

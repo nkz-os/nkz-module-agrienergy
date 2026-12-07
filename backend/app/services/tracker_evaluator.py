@@ -375,6 +375,14 @@ async def evaluate_and_actuate_tracker(
     target = await compute_tracker_target(orion, shadow_engine, tenant_id, tracker, ghi, dni, dhi)
     if target.unchanged:
         return target
+    if tracker.get("type") == "SolarTracker":
+        # Tracker control is a future front: nothing is written or sent for a SolarTracker,
+        # whatever the switch says (targetAngle means what the controller targets).
+        logger.info(
+            "Tracker %s: SolarTracker is never actuated by this module; would set tilt=%.1f azimuth=%.1f",
+            target.tracker_id, target.target_tilt, target.target_azimuth,
+        )
+        return target
     if not actuation_enabled():
         logger.info(
             "Tracker %s: actuation off, would set tilt=%.1f azimuth=%.1f (tenant=%s)",

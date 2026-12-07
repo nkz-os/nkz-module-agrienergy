@@ -13,8 +13,9 @@ from app.metrics import dequeue_notify_batch, enqueue_notify_batch, observe_trac
 from app.middleware import get_notification_tenant
 from app.models.ngsi import NGSILDSubscriptionPayload
 from app.services.orion import get_orion
-from app.services.subscriptions import PV_TYPE
+from app.services import solar_model as sm
 from app.services.tracker_evaluator import evaluate_and_actuate_tracker
+from app.services.tracker_view import tracker_for_evaluation
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +57,10 @@ async def _evaluate_tracker_safe(
 ) -> bool:
     try:
         with observe_tracker_eval():
+            view = await tracker_for_evaluation(orion, tracker)
             await evaluate_and_actuate_tracker(
                 orion, shadow_engine,
-                tenant_id, tracker, ghi, dni, dhi,
+                tenant_id, view, ghi, dni, dhi,
             )
         return True
     except Exception:
@@ -99,13 +101,10 @@ async def process_ngsild_notification(
                     ghi = float(entity["illuminance"].get("value", ghi))
                 elif "solarRadiation" in entity:
                     ghi = float(entity["solarRadiation"].get("value", ghi))
-                trackers = list(await orion.query_entities(type="AgriEnergyTracker", limit=500))
-                trackers += await orion.query_entities(
-                    type=PV_TYPE, limit=500)
-            elif entity_type in (
-                "AgriEnergyTracker",
-                PV_TYPE,
-            ):
+                trackers = []
+                for ttype in sm.TRACKER_TYPES + sm.PV_TYPES:
+                    trackers += list(await orion.query_entities(type=ttype, limit=500))
+            elif entity_type in sm.TRACKER_TYPES + sm.PV_TYPES:
                 trackers = [entity]
             else:
                 continue
