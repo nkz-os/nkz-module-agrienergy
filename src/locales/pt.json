@@ -65,7 +65,8 @@
       "error": "Erro ao guardar o algoritmo",
       "activate": "Ativar",
       "customActive": "Algoritmo personalizado",
-      "customDescription": "Está a ser usado um algoritmo personalizado ou um override manual."
+      "customDescription": "Está a ser usado um algoritmo personalizado ou um override manual.",
+      "customRule": "Regra personalizada"
     },
     "algorithmDescriptions": {
       "maximize": "Maximiza a captação solar. Painéis planos com sol, recolhidos na escuridão.",

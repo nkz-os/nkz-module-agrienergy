@@ -30,6 +30,9 @@ interface ParkSummary {
   tracker_ids: string[];
   type?: 'GreenEnergyGenerator' | 'AgriSolarPark';
   axis_azimuth?: number | null;
+  signal_mapping?: { contextKey: string; entityId: string; attribute: string; required?: boolean }[];
+  active_algorithm_id?: string | null;
+  has_custom_algorithm?: boolean;
 }
 
 interface TrackerConfig {
@@ -122,8 +125,6 @@ export const ParkOverview: React.FC = () => {
   const [createError, setCreateError] = useState<string | null>(null);
   const [algorithmNames, setAlgorithmNames] = useState<Record<string, string>>({});
   const [trackerConfigs, setTrackerConfigs] = useState<TrackerConfig[]>([]);
-  const [parkMapping, setParkMapping] = useState<TrackerStatusResponse['signal_mapping']>(null);
-  const [parkAlgorithmId, setParkAlgorithmId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [axisInput, setAxisInput] = useState('');
   const [axisMsg, setAxisMsg] = useState<'ok' | 'error' | null>(null);
@@ -197,18 +198,15 @@ export const ParkOverview: React.FC = () => {
         const trackers = data.trackers || [];
         setTrackerConfigs(trackers);
         // Fetch individual tracker statuses in parallel
-        const statuses: (TrackerStatusResponse | null)[] = [];
         const rows: TrackerRow[] = await Promise.all(
-          trackers.map(async (tr, idx) => {
+          trackers.map(async (tr) => {
             const row: TrackerRow = { tracker_id: tr.tracker_id, name: tr.name ?? undefined };
-            statuses[idx] = null;
             try {
               const sRes = await fetchWithAuth(
                 `/api/agrienergy/status?tracker_id=${encodeURIComponent(tr.tracker_id)}`
               );
               if (sRes.ok) {
                 const s: TrackerStatusResponse = await sRes.json();
-                statuses[idx] = s;
                 row.angle = s.measured_angle ?? null;
                 row.power_w = s.power.measured_w ?? s.power.expected_w;
                 row.algorithm_name = s.active_algorithm_id
@@ -229,10 +227,6 @@ export const ParkOverview: React.FC = () => {
             return row;
           })
         );
-        // Signal mapping and algorithm are per park: any tracker status carries them
-        const first = statuses.find((s) => s != null) ?? null;
-        setParkMapping(first?.signal_mapping ?? null);
-        setParkAlgorithmId(first?.active_algorithm_id ?? null);
         setTrackerRows(rows);
       })
       .catch(() => {
@@ -755,15 +749,28 @@ export const ParkOverview: React.FC = () => {
                   {section === 'signals' ? (
                     <ConfigureSignals
                       parkId={selectedPark.park_id}
-                      currentMapping={parkMapping}
-                      onSaved={() => setReloadKey((k) => k + 1)}
+                      currentMapping={selectedPark.signal_mapping ?? null}
+                      onSaved={() => {
+                        fetchParks();
+                        setReloadKey((k) => k + 1);
+                      }}
                     />
                   ) : (
+                    <>
+                    {selectedPark.has_custom_algorithm && (
+                      <p className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 mb-1">
+                        {t('agrienergy.algorithms.customRule')}
+                      </p>
+                    )}
                     <AlgorithmPanel
                       parkId={selectedPark.park_id}
-                      currentAlgorithmId={parkAlgorithmId}
-                      onSaved={() => setReloadKey((k) => k + 1)}
+                      currentAlgorithmId={selectedPark.active_algorithm_id ?? null}
+                      onSaved={() => {
+                        fetchParks();
+                        setReloadKey((k) => k + 1);
+                      }}
                     />
+                    </>
                   )}
                 </div>
               )}

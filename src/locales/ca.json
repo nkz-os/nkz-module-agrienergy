@@ -65,7 +65,8 @@
       "error": "Error en desar l'algorisme",
       "activate": "Activar",
       "customActive": "Algorisme personalitzat",
-      "customDescription": "S'està fent servir un algorisme personalitzat o un override manual."
+      "customDescription": "S'està fent servir un algorisme personalitzat o un override manual.",
+      "customRule": "Regla personalitzada"
     },
     "algorithmDescriptions": {
       "maximize": "Maximitza la captació solar. Panells plans quan hi ha sol, estibats en foscor.",

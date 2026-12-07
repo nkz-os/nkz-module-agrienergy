@@ -65,7 +65,8 @@
       "error": "Errorea algoritmoa gordetzean",
       "activate": "Aktibatu",
       "customActive": "Algoritmo pertsonalizatua",
-      "customDescription": "Algoritmo pertsonalizatu bat edo eskuzko override bat erabiltzen ari da."
+      "customDescription": "Algoritmo pertsonalizatu bat edo eskuzko override bat erabiltzen ari da.",
+      "customRule": "Arau pertsonalizatua"
     },
     "algorithmDescriptions": {
       "maximize": "Eguzki-bilketa maximizatzen du. Panelak lau eguzkia dagoenean, bilduta iluntasunean.",

@@ -65,7 +65,8 @@
       "error": "Error saving algorithm",
       "activate": "Activate",
       "customActive": "Custom algorithm",
-      "customDescription": "A custom algorithm or manual override is currently active."
+      "customDescription": "A custom algorithm or manual override is currently active.",
+      "customRule": "Custom rule"
     },
     "algorithmDescriptions": {
       "maximize": "Maximizes solar capture. Panels flat when sunny, stowed when dark.",

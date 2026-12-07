@@ -65,7 +65,8 @@
       "error": "Erreur lors de l'enregistrement de l'algorithme",
       "activate": "Activer",
       "customActive": "Algorithme personnalisé",
-      "customDescription": "Un algorithme personnalisé ou un override manuel est en cours d'utilisation."
+      "customDescription": "Un algorithme personnalisé ou un override manuel est en cours d'utilisation.",
+      "customRule": "Règle personnalisée"
     },
     "algorithmDescriptions": {
       "maximize": "Maximise la captation solaire. Panneaux à plat au soleil, repliés dans l'obscurité.",
