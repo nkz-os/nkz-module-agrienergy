@@ -99,6 +99,7 @@ class CropShade(BaseModel):
 class WouldSend(BaseModel):
     """Orientation the active algorithm would send now. Computed on request; never written
     to the broker and never sent to the tracker (actuation is a separate, opt-in step)."""
+    angle: Optional[float] = None  # SolarTracker: signed angle in the controller's convention (axisAzimuth)
     tilt: Optional[float] = None  # signed, module convention (negative = stow side)
     azimuth: Optional[float] = None
     control_status: Optional[str] = None  # ok | degraded
@@ -119,6 +120,9 @@ class TrackerStatusResponse(BaseModel):
     signal_faults: List[str] = Field(default_factory=list)  # required contextKeys currently missing
     crop_shade: Optional[CropShade] = None  # measured by crop-health from PAR sensors
     would_send: Optional[WouldSend] = None
+    park_id: Optional[str] = None  # SolarTracker: its park (refGreenEnergyGenerator)
+    axis_azimuth: Optional[float] = None  # SolarTracker: rotation axis, degrees from north
+    measured_angle: Optional[float] = None  # SolarTracker: mapped `tracker.angle` reading
     sensor_units: Dict[str, str] = Field(default_factory=dict)  # contextKey -> UN/CEFACT code, when known
     timestamp: str
 

@@ -33,6 +33,8 @@ from app.services.water_stress_reader import fetch_crop_health_state
 from app.services.signal_resolver import parse_signal_mapping, resolve_signal_mapping
 from app.engines.shadow_engine import ShadowEngine
 from app.services.tracker_evaluator import TrackerLocationError, compute_tracker_target
+from app.services.tracker_geometry import tracker_angle
+from app.services import solar_model as sm
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +63,22 @@ async def get_tracker_status(
     if tracker is None:
         raise HTTPException(status_code=404, detail="Tracker not found")
 
-    tilt = get_float_attr(tracker, "tilt", 0.0)
-    azimuth = get_float_attr(tracker, "azimuth", 180.0)
+    park = None
+    park_id = sm.park_of(tracker) if sm.is_type(tracker, (sm.TRACKER,)) else None
+    if park_id:
+        try:
+            park = await get_entity_or_none(orion, park_id)
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail="Context Broker unavailable") from exc
+    # A SolarTracker takes its signal mapping and algorithm from its park.
+    settings_source = sm.evaluation_view(tracker, park, None)
+    mapping_list = parse_signal_mapping(settings_source)
+    resolution = await resolve_signal_mapping(orion, mapping_list)
+    measured_angle = resolution.values.get(sm.ANGLE_KEY)
+    tracker_view = sm.evaluation_view(tracker, park, measured_angle)
+
+    tilt = get_float_attr(tracker_view, "tilt", 0.0)
+    azimuth = get_float_attr(tracker_view, "azimuth", 180.0)
     measured_w = get_float_attr(tracker, "powerW") or get_float_attr(tracker, "measuredPowerW")
     if measured_w == 0.0:
         measured_w = None
@@ -70,13 +86,11 @@ async def get_tracker_status(
     if expected_w == 0.0:
         expected_w = None
 
-    mapping_list = parse_signal_mapping(tracker)
-    resolution = await resolve_signal_mapping(orion, mapping_list)
     control_status = "degraded" if resolution.missing_required else get_control_status_from_tracker(tracker)
     signal_mapping = [SignalMappingItem(**m) for m in mapping_list] if mapping_list else None
 
     active_algorithm_id = None
-    algo_attr = tracker.get("activeAlgorithm", {}).get("value")
+    algo_attr = tracker_view.get("activeAlgorithm", {}).get("value")
     if isinstance(algo_attr, dict) and set(algo_attr.keys()) <= {"id"} and algo_attr.get("id"):
         active_algorithm_id = algo_attr["id"]
 
@@ -90,7 +104,7 @@ async def get_tracker_status(
                 observed_at=state.shade_observed_at.astimezone(timezone.utc).isoformat(),
             )
 
-    would_send = await _would_send(orion, tenant_id, tracker, resolution.values)
+    would_send = await _would_send(orion, tenant_id, tracker_view, resolution.values)
 
     return TrackerStatusResponse(
         tracker_id=tracker_id,
@@ -104,6 +118,9 @@ async def get_tracker_status(
         signal_faults=resolution.missing_required,
         crop_shade=crop_shade,
         would_send=would_send,
+        park_id=park_id,
+        axis_azimuth=sm.axis_azimuth(tracker),
+        measured_angle=measured_angle,
         sensor_units=resolution.units,
         timestamp=datetime.utcnow().isoformat() + "Z",
     )
@@ -112,6 +129,9 @@ async def get_tracker_status(
 async def _would_send(orion, tenant_id: str, tracker: dict, mapped: dict) -> WouldSend:
     """What the active algorithm would send now. Reads only; nothing is written or sent."""
     assumed = [key for key in DEFAULT_IRRADIANCE if key not in mapped]
+    axis = sm.axis_azimuth(tracker) if sm.is_type(tracker, (sm.TRACKER,)) else None
+    if axis is not None and sm.ANGLE_KEY not in mapped:
+        assumed.append(sm.ANGLE_KEY)  # no measured angle: the panel is taken as horizontal
     try:
         target = await compute_tracker_target(
             orion, ShadowEngine(), tenant_id, tracker,
@@ -124,6 +144,7 @@ async def _would_send(orion, tenant_id: str, tracker: dict, mapped: dict) -> Wou
         logger.exception("would_send: evaluation failed for %s (tenant=%s)", tracker.get("id"), tenant_id)
         return WouldSend(assumed_inputs=assumed, error="evaluation_failed")
     return WouldSend(
+        angle=(tracker_angle(target.target_tilt, target.target_azimuth, axis) if axis is not None else None),
         tilt=target.target_tilt,
         azimuth=target.target_azimuth,
         control_status=target.control_status,
