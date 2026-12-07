@@ -19,9 +19,11 @@ from app.models import (
     ParkSummary,
     ParksResponse,
     ParkTrackerItem,
+    SignalMappingItem,
     SignalMappingUpdate,
 )
 from app.services.ngsi_helpers import entity_name, ref_agri_parcel_from_entity
+from app.services.signal_resolver import parse_signal_mapping
 from app.services.orion import get_entity_or_none, prop, rel
 from app.services.subscriptions import ensure_subscriptions
 from app.services import solar_model as sm
@@ -78,6 +80,17 @@ async def _trackers_of(orion, park: dict) -> list[dict]:
     if not parcel_urn:
         return []
     return [t for t in await _all(orion, sm.LEGACY_TRACKER) if ref_agri_parcel_from_entity(t) == parcel_urn]
+
+
+def _algorithm_summary(park: dict) -> dict:
+    """Which preset the park's stored rule is (presets are stored as their resolved logic)."""
+    rule = (park.get("activeAlgorithm") or {}).get("value")
+    if not rule:
+        return {"active_algorithm_id": None, "has_custom_algorithm": False}
+    for preset in AlgorithmEngine.builtin_algorithms():
+        if preset["logic"] == rule:
+            return {"active_algorithm_id": preset["id"], "has_custom_algorithm": False}
+    return {"active_algorithm_id": None, "has_custom_algorithm": True}
 
 
 def _common_axis(trackers: list[dict]) -> float | None:
@@ -137,6 +150,8 @@ async def get_parks(orion=Depends(orion_dep)):
                 tracker_ids=[t["id"] for t in trackers if t.get("id")],
                 type=p.get("type"),
                 axis_azimuth=_common_axis(trackers),
+                signal_mapping=[SignalMappingItem(**m) for m in parse_signal_mapping(p)],
+                **_algorithm_summary(p),
             ))
     except httpx.HTTPError as exc:
         raise _broker_down(exc) from exc

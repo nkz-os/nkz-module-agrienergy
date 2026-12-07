@@ -176,6 +176,9 @@ class ParkSummary(BaseModel):
     tracker_ids: List[str] = Field(default_factory=list)
     type: Optional[str] = None
     axis_azimuth: Optional[float] = None  # common axis of its trackers; None when unset or mixed
+    signal_mapping: List[SignalMappingItem] = Field(default_factory=list)  # park-wide (GreenEnergyGenerator)
+    active_algorithm_id: Optional[str] = None  # preset id when the stored rule is a preset
+    has_custom_algorithm: bool = False  # a rule is stored that is not a preset
 
 
 class ParksResponse(BaseModel):

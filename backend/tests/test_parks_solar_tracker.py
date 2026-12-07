@@ -111,3 +111,25 @@ def test_update_tracker_location_and_panel(client, two_parks_one_parcel):
 
 def test_update_tracker_with_nothing_is_422(client, two_parks_one_parcel):
     assert client.patch(f"{API}/trackers/urn:ngsi-ld:SolarTracker:t01", json={}).status_code == 422
+
+
+def test_park_list_carries_its_mapping_and_preset(client, orion_world):
+    from app.engines.algorithm_engine import AlgorithmEngine
+    preset = AlgorithmEngine.builtin_algorithms()[0]
+    p = park(PARK_A, "North")
+    p["activeAlgorithm"] = {"type": "Property", "value": preset["logic"]}
+    p["signalMapping"] = {"type": "Property", "value": [
+        {"contextKey": "weather.temperature", "entityId": "urn:ngsi-ld:DeviceMeasurement:x", "attribute": "numValue"}]}
+    orion_world.add(p)
+    listed = client.get(f"{API}/parks").json()["parks"][0]
+    assert listed["active_algorithm_id"] == preset["id"]
+    assert listed["has_custom_algorithm"] is False
+    assert listed["signal_mapping"][0]["contextKey"] == "weather.temperature"
+
+
+def test_park_list_custom_rule_is_flagged(client, orion_world):
+    p = park(PARK_A, "North")
+    p["activeAlgorithm"] = {"type": "Property", "value": {"if": [True, 1, 2]}}
+    orion_world.add(p)
+    listed = client.get(f"{API}/parks").json()["parks"][0]
+    assert listed["active_algorithm_id"] is None and listed["has_custom_algorithm"] is True
