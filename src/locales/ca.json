@@ -14,7 +14,14 @@
       "createError": "Error en crear el parc.",
       "trackers": "trackers",
       "trackersInPark": "Trackers en aquest parc",
-      "noTrackersInPark": "Cap tracker en aquesta parcel·la. Afegeix trackers amb refAgriParcel a aquesta parcel·la."
+      "noTrackersInPark": "Cap tracker en aquesta parcel·la. Afegeix trackers amb refAgriParcel a aquesta parcel·la.",
+      "save": "Desa",
+      "legacyReadOnly": "Parc heretat (només lectura). Crea un parc nou per configurar seguidors.",
+      "settingsPerPark": "L'algorisme i els senyals s'apliquen a tot el parc.",
+      "axisAzimuth": "Azimut de l'eix (°)",
+      "axisHint": "Graus en sentit horari des del nord, de 0 a menys de 360. S'aplica a tots els seguidors del parc.",
+      "axisSaved": "Eix desat",
+      "axisError": "Introdueix un valor de 0 a menys de 360"
     },
     "panel": {
       "title": "Valors instantanis",
@@ -29,7 +36,8 @@
       "lastUpdate": "Darrera actualització",
       "noData": "Sense dades",
       "W": "W",
-      "deg": "°"
+      "deg": "°",
+      "noDataShort": "sense dada"
     },
     "dashboard": {
       "statusOk": "En línia",
@@ -45,20 +53,9 @@
       "battery": "Bateria",
       "measuredShade": "Measured shade",
       "shadeAgeMinutes": "{{n}} min ago",
-      "shadeAgeHours": "{{n}} h ago"
-    },
-    "manual": {
-      "title": "Controls manuals",
-      "stow": "Posició segura",
-      "trackSun": "Seguir el sol",
-      "customOverride": "Override personalitzat",
-      "applyCustom": "Aplicar override",
-      "confirmStow": "Confirmar posició segura? El tracker es mourà a -60° (posició d'estiba).",
-      "confirmTrack": "Confirmar seguiment solar? El tracker es mourà a 0° inclinació, 180° azimut.",
-      "confirmCustom": "Confirmar override manual? Inclinació: {{tilt}}°, Azimut: {{azimuth}}°.",
-      "confirm": "Confirmar",
-      "overrideSent": "Override enviat correctament",
-      "overrideError": "Error en enviar l'override"
+      "shadeAgeHours": "{{n}} h ago",
+      "parkConditions": "Condicions del parc",
+      "axisAzimuth": "Azimut de l'eix"
     },
     "algorithms": {
       "title": "Algorisme d'orientació",
@@ -104,7 +101,8 @@
       "selectAttribute": "Seleccionar atribut",
       "configureHint": "Configura senyals per veure valors de sensors.",
       "clear": "Netejar",
-      "required": "Obligatoria (estiba si no disponible)"
+      "required": "Obligatoria (estiba si no disponible)",
+      "logger": "Logger"
     },
     "sandbox": {
       "title": "Simulació d'ombra",
@@ -126,13 +124,41 @@
       "sensors.par_under_panel": "PAR sota panell",
       "crop.stress_index": "Índex d'estrès (legacy)",
       "crop.leaf_temperature": "Temp. foliar (legacy)",
-      "crop.par": "PAR (legacy)"
+      "crop.par": "PAR (legacy)",
+      "weather.wind_direction": "Direcció del vent",
+      "tracker.angle": "Angle del seguidor (mesurat)",
+      "power.production": "Producció"
     },
     "parkOverview": {
       "refresh": "Actualitzar",
       "online": "En línia",
       "name": "Nom",
-      "status": "Estat"
+      "status": "Estat",
+      "measuredAngle": "Angle mesurat"
+    },
+    "trackers": {
+      "add": "Afegeix línia de seguidors",
+      "edit": "Edita línia de seguidors",
+      "name": "Nom",
+      "lon": "Longitud",
+      "lat": "Latitud",
+      "panelLength": "Llargada del panell (m)",
+      "panelWidth": "Amplada del panell (m)",
+      "nominalPower": "Potència nominal (W)",
+      "clearanceHeight": "Alçada lliure (m)",
+      "invalid": "Revisa els valors: nom, longitud (-180..180), latitud (-90..90) i nombres positius.",
+      "axisRequired": "Defineix abans l'azimut de l'eix del parc.",
+      "saveError": "Error en desar la línia de seguidors."
+    },
+    "wouldSend": {
+      "title": "Angle que enviaria l'algorisme",
+      "noAngle": "No hi ha angle disponible.",
+      "notSent": "No s'envia res al parc: el control no està actiu.",
+      "assumedInputs": "Entrades assumides (sense assignar, s'ha usat un valor per defecte)",
+      "errors": {
+        "tracker_without_location": "El seguidor no té ubicació.",
+        "evaluation_failed": "Ha fallat l'avaluació de l'algorisme."
+      }
     }
   },
   "common": {

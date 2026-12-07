@@ -14,7 +14,14 @@
       "createError": "Error creating park.",
       "trackers": "trackers",
       "trackersInPark": "Trackers in this park",
-      "noTrackersInPark": "No trackers on this parcel. Add trackers with refAgriParcel to this parcel."
+      "noTrackersInPark": "No trackers on this parcel. Add trackers with refAgriParcel to this parcel.",
+      "save": "Save",
+      "legacyReadOnly": "Legacy park (read-only). Create a new park to configure trackers.",
+      "settingsPerPark": "Algorithm and signals apply to the whole park.",
+      "axisAzimuth": "Axis azimuth (°)",
+      "axisHint": "Degrees clockwise from north, 0 to under 360. Applies to all trackers in the park.",
+      "axisSaved": "Axis saved",
+      "axisError": "Enter a value from 0 to under 360"
     },
     "panel": {
       "title": "Instant values",
@@ -29,7 +36,8 @@
       "lastUpdate": "Last update",
       "noData": "No data",
       "W": "W",
-      "deg": "°"
+      "deg": "°",
+      "noDataShort": "No data"
     },
     "dashboard": {
       "statusOk": "Online",
@@ -45,20 +53,9 @@
       "battery": "Battery",
       "measuredShade": "Measured shade",
       "shadeAgeMinutes": "{{n}} min ago",
-      "shadeAgeHours": "{{n}} h ago"
-    },
-    "manual": {
-      "title": "Manual controls",
-      "stow": "Stow position",
-      "trackSun": "Track sun",
-      "customOverride": "Custom override",
-      "applyCustom": "Apply override",
-      "confirmStow": "Confirm stow position? Tracker will move to -60° (stow position).",
-      "confirmTrack": "Confirm sun tracking? Tracker will move to 0° tilt, 180° azimuth.",
-      "confirmCustom": "Confirm manual override? Tilt: {{tilt}}°, Azimuth: {{azimuth}}°.",
-      "confirm": "Confirm",
-      "overrideSent": "Override sent successfully",
-      "overrideError": "Error sending override"
+      "shadeAgeHours": "{{n}} h ago",
+      "parkConditions": "Park conditions",
+      "axisAzimuth": "Axis azimuth"
     },
     "algorithms": {
       "title": "Orientation algorithm",
@@ -104,7 +101,8 @@
       "selectAttribute": "Select attribute",
       "configureHint": "Configure signals to see sensor values.",
       "clear": "Clear",
-      "required": "Required (storm stow if unavailable)"
+      "required": "Required (storm stow if unavailable)",
+      "logger": "Logger"
     },
     "sandbox": {
       "title": "Shadow simulation",
@@ -126,13 +124,41 @@
       "sensors.par_under_panel": "PAR under panel",
       "crop.stress_index": "Stress index (legacy)",
       "crop.leaf_temperature": "Leaf temp. (legacy)",
-      "crop.par": "PAR (legacy)"
+      "crop.par": "PAR (legacy)",
+      "weather.wind_direction": "Wind direction",
+      "tracker.angle": "Tracker angle (measured)",
+      "power.production": "Production"
     },
     "parkOverview": {
       "refresh": "Refresh",
       "online": "Online",
       "name": "Name",
-      "status": "Status"
+      "status": "Status",
+      "measuredAngle": "Measured angle"
+    },
+    "trackers": {
+      "add": "Add tracker line",
+      "edit": "Edit tracker line",
+      "name": "Name",
+      "lon": "Longitude",
+      "lat": "Latitude",
+      "panelLength": "Panel length (m)",
+      "panelWidth": "Panel width (m)",
+      "nominalPower": "Nominal power (W)",
+      "clearanceHeight": "Clearance height (m)",
+      "invalid": "Check the values: name, longitude (-180..180), latitude (-90..90) and positive numbers.",
+      "axisRequired": "Set the park axis azimuth first.",
+      "saveError": "Error saving tracker line."
+    },
+    "wouldSend": {
+      "title": "Angle the algorithm would send",
+      "noAngle": "No angle available.",
+      "notSent": "Nothing is sent to the park: control is not active.",
+      "assumedInputs": "Assumed inputs (not mapped, default used)",
+      "errors": {
+        "tracker_without_location": "Tracker has no location.",
+        "evaluation_failed": "Algorithm evaluation failed."
+      }
     }
   },
   "common": {

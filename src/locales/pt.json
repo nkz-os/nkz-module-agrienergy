@@ -14,7 +14,14 @@
       "createError": "Erro ao criar o parque.",
       "trackers": "trackers",
       "trackersInPark": "Trackers neste parque",
-      "noTrackersInPark": "Nenhum tracker nesta parcela. Adicione trackers com refAgriParcel para esta parcela."
+      "noTrackersInPark": "Nenhum tracker nesta parcela. Adicione trackers com refAgriParcel para esta parcela.",
+      "save": "Guardar",
+      "legacyReadOnly": "Parque antigo (só leitura). Crie um parque novo para configurar seguidores.",
+      "settingsPerPark": "O algoritmo e os sinais aplicam-se a todo o parque.",
+      "axisAzimuth": "Azimute do eixo (°)",
+      "axisHint": "Graus no sentido horário a partir do norte, de 0 a menos de 360. Aplica-se a todos os seguidores do parque.",
+      "axisSaved": "Eixo guardado",
+      "axisError": "Introduza um valor de 0 a menos de 360"
     },
     "panel": {
       "title": "Valores instantâneos",
@@ -29,7 +36,8 @@
       "lastUpdate": "Última atualização",
       "noData": "Sem dados",
       "W": "W",
-      "deg": "°"
+      "deg": "°",
+      "noDataShort": "sem dados"
     },
     "dashboard": {
       "statusOk": "Online",
@@ -45,20 +53,9 @@
       "battery": "Bateria",
       "measuredShade": "Measured shade",
       "shadeAgeMinutes": "{{n}} min ago",
-      "shadeAgeHours": "{{n}} h ago"
-    },
-    "manual": {
-      "title": "Controlos manuais",
-      "stow": "Posição segura",
-      "trackSun": "Seguir o sol",
-      "customOverride": "Override personalizado",
-      "applyCustom": "Aplicar override",
-      "confirmStow": "Confirmar posição segura? O tracker mover-se-á para -60° (posição de recolha).",
-      "confirmTrack": "Confirmar seguimento solar? O tracker mover-se-á para 0° de inclinação, 180° de azimute.",
-      "confirmCustom": "Confirmar override manual? Inclinação: {{tilt}}°, Azimute: {{azimuth}}°.",
-      "confirm": "Confirmar",
-      "overrideSent": "Override enviado com sucesso",
-      "overrideError": "Erro ao enviar o override"
+      "shadeAgeHours": "{{n}} h ago",
+      "parkConditions": "Condições do parque",
+      "axisAzimuth": "Azimute do eixo"
     },
     "algorithms": {
       "title": "Algoritmo de orientação",
@@ -104,7 +101,8 @@
       "selectAttribute": "Selecionar atributo",
       "configureHint": "Configure sinais para ver valores de sensores.",
       "clear": "Limpar",
-      "required": "Obrigatorio (estiva se indisponivel)"
+      "required": "Obrigatorio (estiva se indisponivel)",
+      "logger": "Logger"
     },
     "sandbox": {
       "title": "Simulação de sombra",
@@ -126,13 +124,41 @@
       "sensors.par_under_panel": "PAR sob painel",
       "crop.stress_index": "Índice de stress (legacy)",
       "crop.leaf_temperature": "Temp. foliar (legacy)",
-      "crop.par": "PAR (legacy)"
+      "crop.par": "PAR (legacy)",
+      "weather.wind_direction": "Direção do vento",
+      "tracker.angle": "Ângulo do seguidor (medido)",
+      "power.production": "Produção"
     },
     "parkOverview": {
       "refresh": "Atualizar",
       "online": "Online",
       "name": "Nome",
-      "status": "Estado"
+      "status": "Estado",
+      "measuredAngle": "Ângulo medido"
+    },
+    "trackers": {
+      "add": "Adicionar linha de seguidores",
+      "edit": "Editar linha de seguidores",
+      "name": "Nome",
+      "lon": "Longitude",
+      "lat": "Latitude",
+      "panelLength": "Comprimento do painel (m)",
+      "panelWidth": "Largura do painel (m)",
+      "nominalPower": "Potência nominal (W)",
+      "clearanceHeight": "Altura livre (m)",
+      "invalid": "Verifique os valores: nome, longitude (-180..180), latitude (-90..90) e números positivos.",
+      "axisRequired": "Defina primeiro o azimute do eixo do parque.",
+      "saveError": "Erro ao guardar a linha de seguidores."
+    },
+    "wouldSend": {
+      "title": "Ângulo que o algoritmo enviaria",
+      "noAngle": "Sem ângulo disponível.",
+      "notSent": "Nada é enviado ao parque: o controlo não está ativo.",
+      "assumedInputs": "Entradas assumidas (não associadas, usado valor por defeito)",
+      "errors": {
+        "tracker_without_location": "O seguidor não tem localização.",
+        "evaluation_failed": "A avaliação do algoritmo falhou."
+      }
     }
   },
   "common": {

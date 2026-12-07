@@ -7,6 +7,7 @@ import { Card } from '@nekazari/ui-kit';
 import { useTranslation } from '@nekazari/sdk';
 import { GaugeCard } from '../ui/GaugeCard';
 import { StatusBadge } from '../ui/StatusBadge';
+import { displayUnit } from '../../constants/signals';
 import {
   Gauge,
   Sun,
@@ -17,6 +18,8 @@ import {
   Wind,
   Droplets,
   Leaf,
+  Send,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface TrackerStatus {
@@ -31,6 +34,18 @@ interface TrackerStatus {
   signal_faults?: string[];
   crop_shade?: { fraction: number; observed_at: string } | null;
   timestamp: string;
+  sensor_units?: Record<string, string>;
+  park_id?: string | null;
+  axis_azimuth?: number | null;
+  measured_angle?: number | null;
+  would_send?: {
+    angle: number | null;
+    tilt?: number | null;
+    azimuth?: number | null;
+    control_status?: string | null;
+    assumed_inputs?: string[];
+    error?: 'tracker_without_location' | 'evaluation_failed' | null;
+  } | null;
 }
 
 interface TrackerDashboardProps {
@@ -98,10 +113,10 @@ const SENSOR_DECIMALS: Record<string, number> = {
 };
 
 /** Format a sensor value with its unit; missing values render as an em dash */
-function formatSensorValue(key: string, value: number): string {
+function formatSensorValue(key: string, value: number, unitCode?: string): string {
   if (value == null || !Number.isFinite(value)) return '\u2014';
   const decimals = SENSOR_DECIMALS[key] ?? 1;
-  const unit = SENSOR_UNITS[key] ?? '';
+  const unit = unitCode ? displayUnit(key, unitCode) : (SENSOR_UNITS[key] ?? '');
   const formatted = value.toFixed(decimals);
   return unit ? `${formatted} ${unit}` : formatted;
 }
@@ -150,6 +165,16 @@ function formatShadeAge(observedAt: string, t: (key: string, opts?: any) => stri
   return t('agrienergy.dashboard.shadeAgeHours', { n: Math.round(minutes / 60) });
 }
 
+/** Park conditions always shown on the dashboard, in this order. */
+const CONDITION_ROWS: { key: string; labelKey: string; decimals: number; icon: React.ReactNode }[] = [
+  { key: 'weather.temperature', labelKey: 'agrienergy.sensorLabels.weather.temperature', decimals: 1, icon: React.createElement(ThermometerSun, { size: 12, className: 'text-red-500' }) },
+  { key: 'weather.wind_speed', labelKey: 'agrienergy.sensorLabels.weather.wind_speed', decimals: 1, icon: React.createElement(Wind, { size: 12, className: 'text-blue-500' }) },
+  { key: 'weather.wind_direction', labelKey: 'agrienergy.sensorLabels.weather.wind_direction', decimals: 0, icon: React.createElement(Compass, { size: 12, className: 'text-indigo-500' }) },
+  { key: 'tracker.angle', labelKey: 'agrienergy.sensorLabels.tracker.angle', decimals: 1, icon: React.createElement(Gauge, { size: 12, className: 'text-blue-500' }) },
+  { key: 'power.production', labelKey: 'agrienergy.sensorLabels.power.production', decimals: 1, icon: React.createElement(Zap, { size: 12, className: 'text-emerald-500' }) },
+];
+const CONDITION_KEYS = CONDITION_ROWS.map((r) => r.key);
+
 export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) => {
   const { t } = useTranslation();
   const health = getTrackerHealth(status.timestamp, status.control_status);
@@ -171,7 +196,9 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
   const ghi = status.sensors['weather.ghi'] ?? null;
   const maxPower = Math.max(status.power.expected_w ?? 0, status.power.measured_w ?? 0, 1000);
 
-  const sensorEntries = Object.entries(status.sensors);
+  const sensorEntries = Object.entries(status.sensors).filter(([k]) => !CONDITION_KEYS.includes(k));
+  const ws = status.would_send ?? null;
+  const measuredAngle = status.measured_angle ?? status.sensors['tracker.angle'] ?? null;
 
   return (
     <div className="space-y-3">
@@ -200,6 +227,85 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
           </ul>
         </div>
       )}
+
+      {/* Would-send card */}
+      <Card className="bg-white dark:bg-gray-800 border border-blue-200 dark:border-blue-700">
+        <div className="p-3">
+          <div className="flex items-center gap-1.5 mb-2">
+            <Send size={14} className="text-blue-500" />
+            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              {t('agrienergy.wouldSend.title')}
+            </span>
+          </div>
+          {ws && ws.angle != null && !ws.error ? (
+            <p className="font-mono text-2xl font-bold text-blue-600 dark:text-blue-400">
+              {ws.angle.toFixed(1)}{t('agrienergy.panel.deg')}
+            </p>
+          ) : (
+            <p className="text-xs text-gray-500 dark:text-gray-400">{t('agrienergy.wouldSend.noAngle')}</p>
+          )}
+          {ws?.error && (
+            <div className="mt-1.5 flex items-start gap-1.5 text-[10px] text-red-600 dark:text-red-400">
+              <AlertTriangle size={12} className="flex-shrink-0 mt-px" />
+              <span>{t(`agrienergy.wouldSend.errors.${ws.error}` as any, { defaultValue: ws.error })}</span>
+            </div>
+          )}
+          {ws && (ws.assumed_inputs?.length ?? 0) > 0 && (
+            <div className="mt-1.5">
+              <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                {t('agrienergy.wouldSend.assumedInputs')}
+              </p>
+              <ul className="mt-0.5 space-y-0.5">
+                {ws.assumed_inputs!.map((key) => (
+                  <li key={key} className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                    {t(`agrienergy.sensorLabels.${key}` as any, { defaultValue: key })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="mt-2 text-[10px] text-gray-500 dark:text-gray-400">
+            {t('agrienergy.wouldSend.notSent')}
+          </p>
+        </div>
+      </Card>
+
+      {/* Park conditions */}
+      <Card className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+        <div className="p-3">
+          <div className="flex items-center gap-1.5 mb-2">
+            <Activity size={14} className="text-purple-500" />
+            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              {t('agrienergy.dashboard.parkConditions')}
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            {CONDITION_ROWS.map((row) => {
+              const raw = row.key === 'tracker.angle' ? measuredAngle : status.sensors[row.key];
+              const has = raw != null && Number.isFinite(raw);
+              const unit = displayUnit(row.key, status.sensor_units?.[row.key]);
+              return (
+                <div key={row.key} className="flex items-center gap-1.5 text-xs">
+                  {row.icon}
+                  <span className="text-gray-500 dark:text-gray-400 flex-1">{t(row.labelKey as any)}</span>
+                  <span className={'font-mono font-semibold ' + (has ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 italic')}>
+                    {has ? `${raw!.toFixed(row.decimals)}${unit ? ' ' + unit : ''}` : t('agrienergy.panel.noDataShort')}
+                  </span>
+                </div>
+              );
+            })}
+            <div className="flex items-center gap-1.5 text-xs">
+              <Compass size={12} className="text-gray-400" />
+              <span className="text-gray-500 dark:text-gray-400 flex-1">{t('agrienergy.dashboard.axisAzimuth')}</span>
+              <span className="font-mono font-semibold text-gray-900 dark:text-gray-100">
+                {status.axis_azimuth != null
+                  ? `${status.axis_azimuth.toFixed(0)}${t('agrienergy.panel.deg')}`
+                  : t('agrienergy.panel.noDataShort')}
+              </span>
+            </div>
+          </div>
+        </div>
+      </Card>
 
       {/* Gauge row */}
       <div className="grid grid-cols-3 gap-2">
@@ -338,7 +444,7 @@ export const TrackerDashboard: React.FC<TrackerDashboardProps> = ({ status }) =>
                 const sensorLabel = t(`agrienergy.sensorLabels.${key}` as any, { defaultValue: key });
                 const icon = SENSOR_ICONS[key] || React.createElement(Activity, { size: 12, className: 'text-gray-400' });
                 const colorClass = getSensorColor(key, value);
-                const displayVal = formatSensorValue(key, value);
+                const displayVal = formatSensorValue(key, value, status.sensor_units?.[key]);
 
                 return (
                   <div key={key} className="flex items-center gap-1.5 text-xs">

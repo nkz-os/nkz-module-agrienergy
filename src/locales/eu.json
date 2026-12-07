@@ -14,7 +14,14 @@
       "createError": "Errorea parkea sortzean.",
       "trackers": "tracker",
       "trackersInPark": "Parke honetako trackerrak",
-      "noTrackersInPark": "Ez dago trackerrik lursail honetan. Gehitu trackerrak refAgriParcel honekin lursail honetara."
+      "noTrackersInPark": "Ez dago trackerrik lursail honetan. Gehitu trackerrak refAgriParcel honekin lursail honetara.",
+      "save": "Gorde",
+      "legacyReadOnly": "Parke zaharra (irakurtzeko soilik). Sortu parke berri bat jarraitzaileak konfiguratzeko.",
+      "settingsPerPark": "Algoritmoa eta seinaleak parke osoari aplikatzen zaizkio.",
+      "axisAzimuth": "Ardatzaren azimuta (°)",
+      "axisHint": "Iparraldetik erlojuaren norantzan, 0tik 360 baino gutxiagora. Parkeko jarraitzaile guztiei aplikatzen zaie.",
+      "axisSaved": "Ardatza gordeta",
+      "axisError": "Sartu 0tik 360 baino gutxiagoko balio bat"
     },
     "panel": {
       "title": "Uneko balioak",
@@ -29,7 +36,8 @@
       "lastUpdate": "Azken eguneratzea",
       "noData": "Daturik ez",
       "W": "W",
-      "deg": "°"
+      "deg": "°",
+      "noDataShort": "daturik ez"
     },
     "dashboard": {
       "statusOk": "Linean",
@@ -45,20 +53,9 @@
       "battery": "Bateria",
       "measuredShade": "Measured shade",
       "shadeAgeMinutes": "{{n}} min ago",
-      "shadeAgeHours": "{{n}} h ago"
-    },
-    "manual": {
-      "title": "Eskuzko kontrolak",
-      "stow": "Posizio segurua",
-      "trackSun": "Eguzkia jarraitu",
-      "customOverride": "Override pertsonalizatua",
-      "applyCustom": "Override-a aplikatu",
-      "confirmStow": "Posizio segurua berretsi? Trackerra -60°-ra mugituko da (biltegiratze-posizioa).",
-      "confirmTrack": "Eguzki-jarraipena berretsi? Trackerra 0° inklinaziora eta 180° azimutera mugituko da.",
-      "confirmCustom": "Eskuzko override-a berretsi? Inklinazioa: {{tilt}}°, Azimuta: {{azimuth}}°.",
-      "confirm": "Berretsi",
-      "overrideSent": "Override-a behar bezala bidali da",
-      "overrideError": "Errorea override-a bidaltzean"
+      "shadeAgeHours": "{{n}} h ago",
+      "parkConditions": "Parkearen baldintzak",
+      "axisAzimuth": "Ardatzaren azimuta"
     },
     "algorithms": {
       "title": "Orientazio-algoritmoa",
@@ -104,7 +101,8 @@
       "selectAttribute": "Atributua hautatu",
       "configureHint": "Konfiguratu seinaleak sentsoreen balioak ikusteko.",
       "clear": "Garbitu",
-      "required": "Beharrezkoa (ez badago, estiba)"
+      "required": "Beharrezkoa (ez badago, estiba)",
+      "logger": "Logger"
     },
     "sandbox": {
       "title": "Itzal-simulazioa",
@@ -126,13 +124,41 @@
       "sensors.par_under_panel": "PAR panel azpian",
       "crop.stress_index": "Estres-indizea (legacy)",
       "crop.leaf_temperature": "Hosto-tenp. (legacy)",
-      "crop.par": "PAR (legacy)"
+      "crop.par": "PAR (legacy)",
+      "weather.wind_direction": "Haizearen norabidea",
+      "tracker.angle": "Jarraitzailearen angelua (neurtua)",
+      "power.production": "Ekoizpena"
     },
     "parkOverview": {
       "refresh": "Eguneratu",
       "online": "Linean",
       "name": "Izena",
-      "status": "Egoera"
+      "status": "Egoera",
+      "measuredAngle": "Neurtutako angelua"
+    },
+    "trackers": {
+      "add": "Gehitu jarraitzaile-lerroa",
+      "edit": "Editatu jarraitzaile-lerroa",
+      "name": "Izena",
+      "lon": "Longitudea",
+      "lat": "Latitudea",
+      "panelLength": "Panelaren luzera (m)",
+      "panelWidth": "Panelaren zabalera (m)",
+      "nominalPower": "Potentzia nominala (W)",
+      "clearanceHeight": "Altuera librea (m)",
+      "invalid": "Egiaztatu balioak: izena, longitudea (-180..180), latitudea (-90..90) eta zenbaki positiboak.",
+      "axisRequired": "Ezarri lehenik parkearen ardatzaren azimuta.",
+      "saveError": "Errorea jarraitzaile-lerroa gordetzean."
+    },
+    "wouldSend": {
+      "title": "Algoritmoak bidaliko lukeen angelua",
+      "noAngle": "Ez dago angelurik.",
+      "notSent": "Ez da ezer bidaltzen parkera: kontrola ez dago aktibo.",
+      "assumedInputs": "Suposatutako sarrerak (esleitu gabe, balio lehenetsia erabili da)",
+      "errors": {
+        "tracker_without_location": "Jarraitzaileak ez du kokalekurik.",
+        "evaluation_failed": "Algoritmoaren ebaluazioak huts egin du."
+      }
     }
   },
   "common": {

@@ -2,9 +2,9 @@
  * AgriEnergySandbox — Main context-panel component for the AgriEnergy module.
  *
  * - No entity selected: shows ParkOverview
- * - AgriEnergyTracker selected: shows TrackerDashboard + collapsible sections
+ * - SolarTracker (or legacy AgriEnergyTracker) selected: shows TrackerDashboard + collapsible sections
  */
-import { API_ORIGIN } from '../../services/apiOrigin';
+import { fetchWithAuth } from '../../services/fetchWithAuth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, Button } from '@nekazari/ui-kit';
 import { SlotShell } from '@nekazari/viewer-kit';
@@ -12,21 +12,12 @@ import { useTranslation, useViewerOptional } from '@nekazari/sdk';
 import { ChevronDown, ChevronRight, Zap, FlaskConical } from 'lucide-react';
 import { ParkOverview } from '../park/ParkOverview';
 import { TrackerDashboard } from '../tracker/TrackerDashboard';
-import { ManualControls } from '../tracker/ManualControls';
 import { AlgorithmPanel } from '../tracker/AlgorithmPanel';
 import { ConfigureSignals } from './ConfigureSignals';
 
 const agrienergyAccent = { base: '#F97316', soft: '#FFF7ED', strong: '#C2410C' };
 
 const STATUS_POLL_INTERVAL_MS = 10_000;
-
-function fetchWithAuth(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${API_ORIGIN}${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  });
-}
 
 interface SignalMappingRow {
   contextKey: string;
@@ -45,6 +36,18 @@ interface TrackerStatus {
   control_status?: string | null;
   signal_faults?: string[];
   timestamp: string;
+  sensor_units?: Record<string, string>;
+  park_id?: string | null;
+  axis_azimuth?: number | null;
+  measured_angle?: number | null;
+  would_send?: {
+    angle: number | null;
+    tilt?: number | null;
+    azimuth?: number | null;
+    control_status?: string | null;
+    assumed_inputs?: string[];
+    error?: 'tracker_without_location' | 'evaluation_failed' | null;
+  } | null;
 }
 
 /** Collapsible section wrapper */
@@ -87,7 +90,9 @@ export const AgriEnergySandbox: React.FC = () => {
   // A missing type is still attempted (selections made without type metadata).
   const selectedEntityType = viewer?.selectedEntityType ?? null;
   const trackerId =
-    selectedEntityId && (!selectedEntityType || selectedEntityType.includes('AgriEnergyTracker'))
+    selectedEntityId && (!selectedEntityType ||
+      selectedEntityType.includes('SolarTracker') ||
+      selectedEntityType.includes('AgriEnergyTracker'))
       ? selectedEntityId
       : null;
 
@@ -219,47 +224,36 @@ export const AgriEnergySandbox: React.FC = () => {
       {/* 1. TrackerDashboard (always expanded) */}
       {status && <TrackerDashboard status={status} />}
 
-      {/* 2. Manual Controls (collapsible) — keyed so sliders resync on tracker change */}
-      {status && (
-        <CollapsibleSection
-          title={t('agrienergy.manual.title')}
-          icon={React.createElement(Zap, { size: 14, className: 'text-amber-500' })}
-        >
-          <ManualControls
-            key={trackerId}
-            trackerId={trackerId}
-            currentTilt={status.orientation.tilt}
-            currentAzimuth={status.orientation.azimuth}
-            onApplied={fetchStatus}
-          />
-        </CollapsibleSection>
+      {/* 2. Park-level settings (algorithm and signals are chosen once per park) */}
+      {status?.park_id && (
+        <>
+          <CollapsibleSection
+            title={t('agrienergy.algorithms.title')}
+            icon={React.createElement(FlaskConical, { size: 14, className: 'text-blue-500' })}
+          >
+            <p className="text-[10px] text-gray-500 dark:text-gray-400 mb-2">{t('agrienergy.parks.settingsPerPark')}</p>
+            <AlgorithmPanel
+              parkId={status.park_id}
+              currentAlgorithmId={status.active_algorithm_id}
+              onSaved={fetchStatus}
+            />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title={t('agrienergy.signals.title')}
+            icon={React.createElement(Zap, { size: 14, className: 'text-purple-500' })}
+          >
+            <p className="text-[10px] text-gray-500 dark:text-gray-400 mb-2">{t('agrienergy.parks.settingsPerPark')}</p>
+            <ConfigureSignals
+              parkId={status.park_id}
+              currentMapping={status.signal_mapping}
+              onSaved={fetchStatus}
+            />
+          </CollapsibleSection>
+        </>
       )}
 
-      {/* 3. Algorithm Panel (collapsible) */}
-      <CollapsibleSection
-        title={t('agrienergy.algorithms.title')}
-        icon={React.createElement(FlaskConical, { size: 14, className: 'text-blue-500' })}
-      >
-        <AlgorithmPanel
-          trackerId={trackerId}
-          currentAlgorithmId={status?.active_algorithm_id}
-          onSaved={fetchStatus}
-        />
-      </CollapsibleSection>
-
-      {/* 4. Configure Signals (collapsible) */}
-      <CollapsibleSection
-        title={t('agrienergy.signals.title')}
-        icon={React.createElement(Zap, { size: 14, className: 'text-purple-500' })}
-      >
-        <ConfigureSignals
-          trackerId={trackerId}
-          currentMapping={status?.signal_mapping}
-          onSaved={fetchStatus}
-        />
-      </CollapsibleSection>
-
-      {/* 5. Sandbox simulation (collapsible) */}
+      {/* 3. Sandbox simulation (collapsible) */}
       <CollapsibleSection
         title={t('agrienergy.sandbox.title')}
         icon={React.createElement(FlaskConical, { size: 14, className: 'text-emerald-500' })}

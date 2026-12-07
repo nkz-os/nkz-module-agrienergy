@@ -2,7 +2,7 @@
  * AlgorithmPanel — Visual card-based algorithm selector.
  * Shows each preset as a card with icon, description, and trigger condition.
  */
-import { API_ORIGIN } from '../../services/apiOrigin';
+import { fetchWithAuth } from '../../services/fetchWithAuth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '@nekazari/ui-kit';
 import { useTranslation } from '@nekazari/sdk';
@@ -19,14 +19,6 @@ import {
   Scale,
 } from 'lucide-react';
 
-function fetchWithAuth(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${API_ORIGIN}${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  });
-}
-
 interface AlgorithmPreset {
   id: string;
   name: string;
@@ -34,7 +26,7 @@ interface AlgorithmPreset {
 }
 
 interface AlgorithmPanelProps {
-  trackerId: string;
+  parkId: string;
   currentAlgorithmId?: string | null;
   onSaved?: () => void;
 }
@@ -115,7 +107,7 @@ const PRESET_META: Record<string, PresetMeta> = {
 };
 
 export const AlgorithmPanel: React.FC<AlgorithmPanelProps> = ({
-  trackerId,
+  parkId,
   currentAlgorithmId,
   onSaved,
 }) => {
@@ -153,7 +145,7 @@ export const AlgorithmPanel: React.FC<AlgorithmPanelProps> = ({
     setFeedback(null);
     try {
       const res = await fetchWithAuth(
-        `/api/agrienergy/trackers/${encodeURIComponent(trackerId)}/algorithm`,
+        `/api/agrienergy/parks/${encodeURIComponent(parkId)}/algorithm`,
         {
           method: 'PATCH',
           body: JSON.stringify({ activeAlgorithm: { id: pendingId } }),

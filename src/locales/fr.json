@@ -14,7 +14,14 @@
       "createError": "Erreur lors de la création du parc.",
       "trackers": "trackers",
       "trackersInPark": "Trackers dans ce parc",
-      "noTrackersInPark": "Aucun tracker sur cette parcelle. Ajoutez des trackers avec refAgriParcel vers cette parcelle."
+      "noTrackersInPark": "Aucun tracker sur cette parcelle. Ajoutez des trackers avec refAgriParcel vers cette parcelle.",
+      "save": "Enregistrer",
+      "legacyReadOnly": "Parc hérité (lecture seule). Créez un nouveau parc pour configurer les trackers.",
+      "settingsPerPark": "L'algorithme et les signaux s'appliquent à tout le parc.",
+      "axisAzimuth": "Azimut de l'axe (°)",
+      "axisHint": "Degrés dans le sens horaire depuis le nord, de 0 à moins de 360. S'applique à tous les trackers du parc.",
+      "axisSaved": "Axe enregistré",
+      "axisError": "Saisissez une valeur de 0 à moins de 360"
     },
     "panel": {
       "title": "Valeurs instantanées",
@@ -29,7 +36,8 @@
       "lastUpdate": "Dernière mise à jour",
       "noData": "Aucune donnée",
       "W": "W",
-      "deg": "°"
+      "deg": "°",
+      "noDataShort": "pas de donnée"
     },
     "dashboard": {
       "statusOk": "En ligne",
@@ -45,20 +53,9 @@
       "battery": "Batterie",
       "measuredShade": "Measured shade",
       "shadeAgeMinutes": "{{n}} min ago",
-      "shadeAgeHours": "{{n}} h ago"
-    },
-    "manual": {
-      "title": "Commandes manuelles",
-      "stow": "Position de sécurité",
-      "trackSun": "Suivre le soleil",
-      "customOverride": "Override personnalisé",
-      "applyCustom": "Appliquer l'override",
-      "confirmStow": "Confirmer la position de sécurité ? Le tracker se déplacera à -60° (position de repli).",
-      "confirmTrack": "Confirmer le suivi solaire ? Le tracker se déplacera à 0° d'inclinaison, 180° d'azimut.",
-      "confirmCustom": "Confirmer l'override manuel ? Inclinaison : {{tilt}}°, Azimut : {{azimuth}}°.",
-      "confirm": "Confirmer",
-      "overrideSent": "Override envoyé avec succès",
-      "overrideError": "Erreur lors de l'envoi de l'override"
+      "shadeAgeHours": "{{n}} h ago",
+      "parkConditions": "Conditions du parc",
+      "axisAzimuth": "Azimut de l'axe"
     },
     "algorithms": {
       "title": "Algorithme d'orientation",
@@ -104,7 +101,8 @@
       "selectAttribute": "Sélectionner un attribut",
       "configureHint": "Configurez les signaux pour voir les valeurs des capteurs.",
       "clear": "Effacer",
-      "required": "Obligatoire (mise à plat si indisponible)"
+      "required": "Obligatoire (mise à plat si indisponible)",
+      "logger": "Logger"
     },
     "sandbox": {
       "title": "Simulation d'ombre",
@@ -126,13 +124,41 @@
       "sensors.par_under_panel": "PAR sous panneau",
       "crop.stress_index": "Indice de stress (legacy)",
       "crop.leaf_temperature": "Temp. foliaire (legacy)",
-      "crop.par": "PAR (legacy)"
+      "crop.par": "PAR (legacy)",
+      "weather.wind_direction": "Direction du vent",
+      "tracker.angle": "Angle du tracker (mesuré)",
+      "power.production": "Production"
     },
     "parkOverview": {
       "refresh": "Actualiser",
       "online": "En ligne",
       "name": "Nom",
-      "status": "État"
+      "status": "État",
+      "measuredAngle": "Angle mesuré"
+    },
+    "trackers": {
+      "add": "Ajouter une ligne de trackers",
+      "edit": "Modifier la ligne de trackers",
+      "name": "Nom",
+      "lon": "Longitude",
+      "lat": "Latitude",
+      "panelLength": "Longueur du panneau (m)",
+      "panelWidth": "Largeur du panneau (m)",
+      "nominalPower": "Puissance nominale (W)",
+      "clearanceHeight": "Hauteur libre (m)",
+      "invalid": "Vérifiez les valeurs : nom, longitude (-180..180), latitude (-90..90) et nombres positifs.",
+      "axisRequired": "Définissez d'abord l'azimut de l'axe du parc.",
+      "saveError": "Erreur lors de l'enregistrement de la ligne de trackers."
+    },
+    "wouldSend": {
+      "title": "Angle que l'algorithme enverrait",
+      "noAngle": "Aucun angle disponible.",
+      "notSent": "Rien n'est envoyé au parc : le contrôle n'est pas actif.",
+      "assumedInputs": "Entrées supposées (non associées, valeur par défaut utilisée)",
+      "errors": {
+        "tracker_without_location": "Le tracker n'a pas de position.",
+        "evaluation_failed": "L'évaluation de l'algorithme a échoué."
+      }
     }
   },
   "common": {

@@ -2,7 +2,7 @@
  * ConfigureSignals — Map algorithm context keys to platform entities/attributes.
  * Polished version with better grid layout, entity type icons, colored last values, clear buttons.
  */
-import { API_ORIGIN } from '../../services/apiOrigin';
+import { fetchWithAuth } from '../../services/fetchWithAuth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Button } from '@nekazari/ui-kit';
 import { useTranslation } from '@nekazari/sdk';
@@ -12,19 +12,15 @@ import {
   Wind,
   Droplets,
   Activity,
+  Compass,
+  Gauge,
+  Zap,
   X,
 } from 'lucide-react';
 
-function fetchWithAuth(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${API_ORIGIN}${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  });
-}
-
 import {
   DEFAULT_SIGNAL_CONTEXT_KEYS,
+  displayUnit,
   normalizeSignalContextKey,
 } from '../../constants/signals';
 
@@ -32,13 +28,17 @@ const DEFAULT_CONTEXT_KEYS: string[] = [...DEFAULT_SIGNAL_CONTEXT_KEYS];
 
 interface SignalSourceAttribute {
   name: string;
-  last_value?: number;
+  last_value?: number | null;
+  unit_code?: string | null;
+  observed_at?: string | null;
 }
 
 interface SignalSource {
   entity_id: string;
   entity_name: string;
   type: string;
+  device_id?: string | null;
+  channel?: string | null;
   attributes: SignalSourceAttribute[];
 }
 
@@ -50,7 +50,7 @@ interface MappingRow {
 }
 
 interface ConfigureSignalsProps {
-  trackerId: string | null;
+  parkId: string | null;
   currentMapping: MappingRow[] | null | undefined;
   onSaved?: () => void;
 }
@@ -62,9 +62,12 @@ const CONTEXT_KEY_ICONS: Record<string, React.ReactNode> = {
   'weather.dhi': React.createElement(Sun, { size: 12, className: 'text-yellow-500' }),
   'weather.temperature': React.createElement(ThermometerSun, { size: 12, className: 'text-red-500' }),
   'weather.wind_speed': React.createElement(Wind, { size: 12, className: 'text-blue-500' }),
+  'weather.wind_direction': React.createElement(Compass, { size: 12, className: 'text-indigo-500' }),
   'weather.humidity': React.createElement(Droplets, { size: 12, className: 'text-cyan-500' }),
   'sensors.leaf_temperature': React.createElement(ThermometerSun, { size: 12, className: 'text-lime-500' }),
   'sensors.par_under_panel': React.createElement(Activity, { size: 12, className: 'text-purple-500' }),
+  'tracker.angle': React.createElement(Gauge, { size: 12, className: 'text-blue-500' }),
+  'power.production': React.createElement(Zap, { size: 12, className: 'text-emerald-500' }),
 };
 
 /** Color for last value display */
@@ -74,8 +77,36 @@ function getLastValueColor(value: number | undefined): string {
   return 'text-emerald-600 dark:text-emerald-400';
 }
 
+/** Logger channels are named "Device name \u00B7 channel"; other sources keep their name. */
+function sourceGroupLabel(s: SignalSource): string {
+  if (s.type === 'DeviceMeasurement') {
+    const idx = s.entity_name.indexOf(' \u00B7 ');
+    return idx > 0 ? s.entity_name.slice(0, idx) : s.device_id || s.entity_name;
+  }
+  return s.type;
+}
+
+function sourceOptionLabel(s: SignalSource): string {
+  if (s.type === 'DeviceMeasurement') {
+    return s.channel || (s.entity_name.includes(' \u00B7 ') ? s.entity_name.split(' \u00B7 ').slice(1).join(' \u00B7 ') : s.entity_name);
+  }
+  return s.entity_name;
+}
+
+function formatAttr(a: SignalSourceAttribute): string {
+  const parts: string[] = [a.name];
+  if (a.last_value != null) {
+    parts.push(`${a.last_value}${a.unit_code ? ' ' + displayUnit('', a.unit_code) : ''}`);
+  }
+  if (a.observed_at) {
+    const d = new Date(a.observed_at);
+    if (!Number.isNaN(d.getTime())) parts.push(d.toLocaleString());
+  }
+  return parts.join(' \u00B7 ');
+}
+
 export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
-  trackerId,
+  parkId,
   currentMapping,
   onSaved,
 }) => {
@@ -145,7 +176,7 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
   };
 
   const handleSave = async () => {
-    if (!trackerId) return;
+    if (!parkId) return;
     const payload = rows
       .filter((r) => r.entityId && r.attribute)
       .map((r) => ({
@@ -158,7 +189,7 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
     setSaveStatus('idle');
     try {
       const res = await fetchWithAuth(
-        `/api/agrienergy/trackers/${encodeURIComponent(trackerId)}/signal-mapping`,
+        `/api/agrienergy/parks/${encodeURIComponent(parkId)}/signal-mapping`,
         {
           method: 'PATCH',
           body: JSON.stringify({ signalMapping: payload }),
@@ -177,6 +208,27 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
     }
   };
 
+  const groupedSources = React.useMemo(() => {
+    const m = new Map<string, SignalSource[]>();
+    sources.forEach((src) => {
+      const g = sourceGroupLabel(src);
+      m.set(g, [...(m.get(g) ?? []), src]);
+    });
+    return Array.from(m.entries());
+  }, [sources]);
+
+  const selectEntity = (contextKey: string, entityId: string) => {
+    const src = sources.find((x) => x.entity_id === entityId);
+    setRows((prev) =>
+      prev.map((r) =>
+        r.contextKey === contextKey
+          ? { ...r, entityId, attribute: src?.attributes[0]?.name ?? 'value' }
+          : r
+      )
+    );
+    setSaveStatus('idle');
+  };
+
   const getLabel = (key: string) =>
     t(`agrienergy.sensorLabels.${key}` as any, { defaultValue: key });
 
@@ -186,7 +238,7 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
   );
   const mappedCount = activeRows.filter((r) => r.entityId).length;
 
-  if (!trackerId) return null;
+  if (!parkId) return null;
 
   return (
     <div className="space-y-3">
@@ -253,6 +305,8 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
                           }
                         >
                           {selectedAttr.last_value}
+                          {' '}
+                          {displayUnit(row.contextKey, selectedAttr.unit_code)}
                         </span>
                       )}
                       {row.entityId && (
@@ -272,13 +326,20 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
                   <select
                     className="w-full rounded border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 px-2 py-1 text-[11px] text-gray-900 dark:text-gray-100"
                     value={row.entityId}
-                    onChange={(e) => setRow(row.contextKey, 'entityId', e.target.value)}
+                    onChange={(e) => selectEntity(row.contextKey, e.target.value)}
                   >
                     <option value="">{t('agrienergy.signals.selectEntity')}</option>
-                    {sources.map((s) => (
-                      <option key={s.entity_id} value={s.entity_id}>
-                        {s.entity_name} ({s.type})
-                      </option>
+                    {groupedSources.map(([group, items]) => (
+                      <optgroup
+                        key={group}
+                        label={items[0].type === 'DeviceMeasurement' ? `${t('agrienergy.signals.logger')}: ${group}` : group}
+                      >
+                        {items.map((s) => (
+                          <option key={s.entity_id} value={s.entity_id}>
+                            {sourceOptionLabel(s)}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
 
@@ -292,8 +353,7 @@ export const ConfigureSignals: React.FC<ConfigureSignalsProps> = ({
                       <option value="">{t('agrienergy.signals.selectAttribute')}</option>
                       {selectedSource?.attributes.map((a) => (
                         <option key={a.name} value={a.name}>
-                          {a.name}
-                          {a.last_value != null ? ` (${a.last_value})` : ''}
+                          {formatAttr(a)}
                         </option>
                       ))}
                     </select>

@@ -2,26 +2,24 @@
  * ParkOverview — Park management and tracker overview table.
  * Shown when no entity is selected. Includes park selector, summary, tracker table, and create form.
  */
-import { API_ORIGIN } from '../../services/apiOrigin';
+import { fetchWithAuth } from '../../services/fetchWithAuth';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card, Button } from '@nekazari/ui-kit';
 import { useTranslation, useViewerOptional } from '@nekazari/sdk';
 import { StatusBadge } from '../ui/StatusBadge';
+import { ConfigureSignals } from '../sandbox/ConfigureSignals';
+import { AlgorithmPanel } from '../tracker/AlgorithmPanel';
 import {
   Building2,
   Plus,
   Zap,
   LayoutGrid,
   RefreshCw,
+  Pencil,
+  Compass,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
-
-function fetchWithAuth(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${API_ORIGIN}${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  });
-}
 
 interface ParkSummary {
   park_id: string;
@@ -30,13 +28,55 @@ interface ParkSummary {
   parcel_name?: string;
   tracker_count: number;
   tracker_ids: string[];
+  type?: 'GreenEnergyGenerator' | 'AgriSolarPark';
+  axis_azimuth?: number | null;
+}
+
+interface TrackerConfig {
+  tracker_id: string;
+  name?: string | null;
+  lon?: number | null;
+  lat?: number | null;
+  axis_azimuth?: number | null;
+  panel_length?: number | null;
+  panel_width?: number | null;
+  nominal_power?: number | null;
+  clearance_height?: number | null;
+}
+
+interface TrackerForm {
+  name: string;
+  lon: string;
+  lat: string;
+  panel_length: string;
+  panel_width: string;
+  nominal_power: string;
+  clearance_height: string;
+}
+
+const EMPTY_FORM: TrackerForm = {
+  name: '',
+  lon: '',
+  lat: '',
+  panel_length: '',
+  panel_width: '',
+  nominal_power: '',
+  clearance_height: '',
+};
+
+const INPUT_CLASS =
+  'w-full rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1 text-xs text-gray-900 dark:text-gray-100';
+
+/** Parse a numeric text field; empty string gives undefined, invalid gives NaN. */
+function parseNum(v: string): number | undefined {
+  if (v.trim() === '') return undefined;
+  return Number(v);
 }
 
 interface TrackerRow {
   tracker_id: string;
   name?: string;
-  tilt?: number;
-  azimuth?: number;
+  angle?: number | null;
   power_w?: number;
   status?: 'ok' | 'warning' | 'critical' | 'offline';
   algorithm_name?: string;
@@ -53,6 +93,8 @@ interface TrackerStatusResponse {
   power: { measured_w?: number; expected_w?: number };
   active_algorithm_id?: string | null;
   control_status?: string | null;
+  signal_mapping?: { contextKey: string; entityId: string; attribute: string; required?: boolean }[] | null;
+  measured_angle?: number | null;
   timestamp: string;
 }
 
@@ -79,6 +121,17 @@ export const ParkOverview: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [algorithmNames, setAlgorithmNames] = useState<Record<string, string>>({});
+  const [trackerConfigs, setTrackerConfigs] = useState<TrackerConfig[]>([]);
+  const [parkMapping, setParkMapping] = useState<TrackerStatusResponse['signal_mapping']>(null);
+  const [parkAlgorithmId, setParkAlgorithmId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [axisInput, setAxisInput] = useState('');
+  const [axisMsg, setAxisMsg] = useState<'ok' | 'error' | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null); // tracker id, or 'new'
+  const [form, setForm] = useState<TrackerForm>(EMPTY_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [savingTracker, setSavingTracker] = useState(false);
+  const [openSection, setOpenSection] = useState<'signals' | 'algorithm' | null>(null);
 
   const fetchParks = useCallback(async () => {
     setLoadingParks(true);
@@ -133,26 +186,30 @@ export const ParkOverview: React.FC = () => {
   useEffect(() => {
     if (!selectedParkId) {
       setTrackerRows([]);
+      setTrackerConfigs([]);
       return;
     }
     setLoadingTrackers(true);
 
     fetchWithAuth(`/api/agrienergy/parks/${encodeURIComponent(selectedParkId)}/trackers`)
       .then((res) => (res.ok ? res.json() : { trackers: [] }))
-      .then(async (data: { trackers?: { tracker_id: string; name?: string }[] }) => {
+      .then(async (data: { trackers?: TrackerConfig[] }) => {
         const trackers = data.trackers || [];
+        setTrackerConfigs(trackers);
         // Fetch individual tracker statuses in parallel
+        const statuses: (TrackerStatusResponse | null)[] = [];
         const rows: TrackerRow[] = await Promise.all(
-          trackers.map(async (tr) => {
-            const row: TrackerRow = { tracker_id: tr.tracker_id, name: tr.name };
+          trackers.map(async (tr, idx) => {
+            const row: TrackerRow = { tracker_id: tr.tracker_id, name: tr.name ?? undefined };
+            statuses[idx] = null;
             try {
               const sRes = await fetchWithAuth(
                 `/api/agrienergy/status?tracker_id=${encodeURIComponent(tr.tracker_id)}`
               );
               if (sRes.ok) {
                 const s: TrackerStatusResponse = await sRes.json();
-                row.tilt = s.orientation.tilt;
-                row.azimuth = s.orientation.azimuth;
+                statuses[idx] = s;
+                row.angle = s.measured_angle ?? null;
                 row.power_w = s.power.measured_w ?? s.power.expected_w;
                 row.algorithm_name = s.active_algorithm_id
                   ? algorithmNames[s.active_algorithm_id] ?? s.active_algorithm_id
@@ -172,11 +229,138 @@ export const ParkOverview: React.FC = () => {
             return row;
           })
         );
+        // Signal mapping and algorithm are per park: any tracker status carries them
+        const first = statuses.find((s) => s != null) ?? null;
+        setParkMapping(first?.signal_mapping ?? null);
+        setParkAlgorithmId(first?.active_algorithm_id ?? null);
         setTrackerRows(rows);
       })
-      .catch(() => setTrackerRows([]))
+      .catch(() => {
+        setTrackerRows([]);
+        setTrackerConfigs([]);
+      })
       .finally(() => setLoadingTrackers(false));
-  }, [selectedParkId, algorithmNames]);
+  }, [selectedParkId, algorithmNames, reloadKey]);
+
+  const selectedPark = parks.find((p) => p.park_id === selectedParkId);
+  const isEditable = selectedPark?.type === 'GreenEnergyGenerator';
+
+  // Reset park-scoped UI state when the park changes
+  useEffect(() => {
+    setEditingId(null);
+    setForm(EMPTY_FORM);
+    setFormError(null);
+    setAxisMsg(null);
+    setOpenSection(null);
+  }, [selectedParkId]);
+
+  useEffect(() => {
+    setAxisInput(selectedPark?.axis_azimuth != null ? String(selectedPark.axis_azimuth) : '');
+  }, [selectedPark?.park_id, selectedPark?.axis_azimuth]);
+
+  const handleSaveAxis = async () => {
+    if (!selectedParkId) return;
+    const value = parseNum(axisInput);
+    if (value === undefined || !Number.isFinite(value) || value < 0 || value >= 360) {
+      setAxisMsg('error');
+      return;
+    }
+    setAxisMsg(null);
+    try {
+      const res = await fetchWithAuth(
+        `/api/agrienergy/parks/${encodeURIComponent(selectedParkId)}/axis`,
+        { method: 'PATCH', body: JSON.stringify({ axis_azimuth: value }) }
+      );
+      if (res.ok) {
+        setAxisMsg('ok');
+        fetchParks();
+        setReloadKey((k) => k + 1);
+      } else {
+        setAxisMsg('error');
+      }
+    } catch {
+      setAxisMsg('error');
+    }
+  };
+
+  const startNewTracker = () => {
+    setEditingId('new');
+    setForm(EMPTY_FORM);
+    setFormError(null);
+  };
+
+  const startEditTracker = (cfg: TrackerConfig) => {
+    const f = (v?: number | null) => (v != null ? String(v) : '');
+    setEditingId(cfg.tracker_id);
+    setForm({
+      name: cfg.name ?? '',
+      lon: f(cfg.lon),
+      lat: f(cfg.lat),
+      panel_length: f(cfg.panel_length),
+      panel_width: f(cfg.panel_width),
+      nominal_power: f(cfg.nominal_power),
+      clearance_height: f(cfg.clearance_height),
+    });
+    setFormError(null);
+  };
+
+  const handleSaveTracker = async () => {
+    if (!selectedParkId || !editingId) return;
+    const lon = parseNum(form.lon);
+    const lat = parseNum(form.lat);
+    const optional = {
+      panel_length: parseNum(form.panel_length),
+      panel_width: parseNum(form.panel_width),
+      nominal_power: parseNum(form.nominal_power),
+      clearance_height: parseNum(form.clearance_height),
+    };
+    const invalid =
+      !form.name.trim() ||
+      lon === undefined || !Number.isFinite(lon) || lon < -180 || lon > 180 ||
+      lat === undefined || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      Object.values(optional).some((v) => v !== undefined && (!Number.isFinite(v) || v <= 0));
+    if (invalid) {
+      setFormError(t('agrienergy.trackers.invalid'));
+      return;
+    }
+    const body: Record<string, unknown> = { name: form.name.trim(), lon, lat };
+    Object.entries(optional).forEach(([k, v]) => {
+      if (v !== undefined) body[k] = v;
+    });
+    setSavingTracker(true);
+    setFormError(null);
+    try {
+      let res: Response;
+      if (editingId === 'new') {
+        if (selectedPark?.axis_azimuth == null) {
+          setFormError(t('agrienergy.trackers.axisRequired'));
+          return;
+        }
+        res = await fetchWithAuth(
+          `/api/agrienergy/parks/${encodeURIComponent(selectedParkId)}/trackers`,
+          { method: 'POST', body: JSON.stringify({ ...body, axis_azimuth: selectedPark.axis_azimuth }) }
+        );
+      } else {
+        res = await fetchWithAuth(`/api/agrienergy/trackers/${encodeURIComponent(editingId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
+      }
+      if (res.ok) {
+        setEditingId(null);
+        setForm(EMPTY_FORM);
+        fetchParks();
+        setReloadKey((k) => k + 1);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        setFormError(typeof d.detail === 'string' ? d.detail : t('agrienergy.trackers.saveError'));
+      }
+    } catch {
+      setFormError(t('agrienergy.trackers.saveError'));
+    } finally {
+      setSavingTracker(false);
+    }
+  };
 
   const handleCreatePark = async () => {
     if (!createName.trim() || !createParcelId.trim()) return;
@@ -204,10 +388,9 @@ export const ParkOverview: React.FC = () => {
   };
 
   const selectTracker = (trackerId: string) => {
-    viewer?.selectEntity?.(trackerId, 'AgriEnergyTracker');
+    viewer?.selectEntity?.(trackerId, 'SolarTracker');
   };
 
-  const selectedPark = parks.find((p) => p.park_id === selectedParkId);
   const totalPower = trackerRows.reduce((sum, r) => sum + (r.power_w ?? 0), 0);
   const onlineCount = trackerRows.filter((r) => r.status === 'ok').length;
 
@@ -345,6 +528,56 @@ export const ParkOverview: React.FC = () => {
         </div>
       )}
 
+      {/* Old-type park: read-only */}
+      {selectedPark && !isEditable && (
+        <p className="text-[10px] text-amber-600 dark:text-amber-400 rounded border border-amber-200 dark:border-amber-700 px-2 py-1.5">
+          {t('agrienergy.parks.legacyReadOnly')}
+        </p>
+      )}
+
+      {/* Axis azimuth (per park) */}
+      {selectedPark && isEditable && (
+        <Card className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+          <div className="p-3 space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <Compass size={14} className="text-blue-500" />
+              <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                {t('agrienergy.parks.axisAzimuth')}
+              </span>
+            </div>
+            <p className="text-[10px] text-gray-500 dark:text-gray-400">{t('agrienergy.parks.axisHint')}</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                max={359.99}
+                step="any"
+                value={axisInput}
+                onChange={(e) => {
+                  setAxisInput(e.target.value);
+                  setAxisMsg(null);
+                }}
+                className={INPUT_CLASS}
+                aria-label={t('agrienergy.parks.axisAzimuth')}
+              />
+              <Button
+                size="sm"
+                onClick={handleSaveAxis}
+                className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
+              >
+                {t('agrienergy.parks.save')}
+              </Button>
+            </div>
+            {axisMsg === 'ok' && (
+              <p className="text-[10px] text-emerald-600 dark:text-emerald-400">{t('agrienergy.parks.axisSaved')}</p>
+            )}
+            {axisMsg === 'error' && (
+              <p className="text-[10px] text-red-600 dark:text-red-400">{t('agrienergy.parks.axisError')}</p>
+            )}
+          </div>
+        </Card>
+      )}
+
       {/* Tracker table */}
       {selectedParkId && loadingTrackers && (
         <p className="text-xs text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
@@ -362,7 +595,7 @@ export const ParkOverview: React.FC = () => {
                     {t('agrienergy.parkOverview.name')}
                   </th>
                   <th className="text-right px-2 py-1.5 font-medium text-gray-500 dark:text-gray-400">
-                    {t('agrienergy.panel.tilt')}
+                    {t('agrienergy.parkOverview.measuredAngle')}
                   </th>
                   <th className="text-right px-2 py-1.5 font-medium text-gray-500 dark:text-gray-400">
                     {t('agrienergy.panel.W')}
@@ -370,40 +603,173 @@ export const ParkOverview: React.FC = () => {
                   <th className="text-center px-2 py-1.5 font-medium text-gray-500 dark:text-gray-400">
                     {t('agrienergy.parkOverview.status')}
                   </th>
+                  {isEditable && <th className="px-2 py-1.5" />}
                 </tr>
               </thead>
               <tbody>
-                {trackerRows.map((row) => (
-                  <tr
-                    key={row.tracker_id}
-                    onClick={() => selectTracker(row.tracker_id)}
-                    className="border-b border-gray-100 dark:border-gray-700/50 cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
-                  >
-                    <td className="px-2 py-1.5">
-                      <span className="font-mono text-blue-600 dark:text-blue-400 hover:underline truncate block max-w-[120px]">
-                        {row.name || row.tracker_id.split(':').pop()}
-                      </span>
-                      {row.algorithm_name && (
-                        <span className="text-[9px] text-gray-400 dark:text-gray-500 truncate block max-w-[120px]">
-                          {row.algorithm_name}
+                {trackerRows.map((row) => {
+                  const cfg = trackerConfigs.find((c) => c.tracker_id === row.tracker_id);
+                  return (
+                    <tr
+                      key={row.tracker_id}
+                      onClick={() => selectTracker(row.tracker_id)}
+                      className="border-b border-gray-100 dark:border-gray-700/50 cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                    >
+                      <td className="px-2 py-1.5">
+                        <span className="font-mono text-blue-600 dark:text-blue-400 hover:underline truncate block max-w-[120px]">
+                          {row.name || row.tracker_id.split(':').pop()}
                         </span>
+                        {row.algorithm_name && (
+                          <span className="text-[9px] text-gray-400 dark:text-gray-500 truncate block max-w-[120px]">
+                            {row.algorithm_name}
+                          </span>
+                        )}
+                      </td>
+                      <td className="text-right px-2 py-1.5 font-mono text-gray-700 dark:text-gray-300">
+                        {row.angle != null ? `${row.angle.toFixed(0)}${t('agrienergy.panel.deg')}` : '\u2014'}
+                      </td>
+                      <td className="text-right px-2 py-1.5 font-mono text-emerald-600 dark:text-emerald-400">
+                        {row.power_w != null ? row.power_w.toFixed(0) : '\u2014'}
+                      </td>
+                      <td className="text-center px-2 py-1.5">
+                        <StatusBadge status={row.status || 'offline'} />
+                      </td>
+                      {isEditable && (
+                        <td className="px-2 py-1.5">
+                          {cfg && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                startEditTracker(cfg);
+                              }}
+                              className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700"
+                              title={t('agrienergy.trackers.edit')}
+                            >
+                              <Pencil size={12} className="text-gray-400" />
+                            </button>
+                          )}
+                        </td>
                       )}
-                    </td>
-                    <td className="text-right px-2 py-1.5 font-mono text-gray-700 dark:text-gray-300">
-                      {row.tilt != null ? `${row.tilt.toFixed(0)}${t('agrienergy.panel.deg')}` : '\u2014'}
-                    </td>
-                    <td className="text-right px-2 py-1.5 font-mono text-emerald-600 dark:text-emerald-400">
-                      {row.power_w != null ? row.power_w.toFixed(0) : '\u2014'}
-                    </td>
-                    <td className="text-center px-2 py-1.5">
-                      <StatusBadge status={row.status || 'offline'} />
-                    </td>
-                  </tr>
-                ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </Card>
+      )}
+
+      {/* Tracker add / edit */}
+      {selectedPark && isEditable && editingId == null && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={startNewTracker}
+          className="w-full text-xs"
+        >
+          {t('agrienergy.trackers.add')}
+        </Button>
+      )}
+      {selectedPark && isEditable && editingId != null && (
+        <Card className="bg-white dark:bg-gray-800 border border-blue-200 dark:border-blue-700">
+          <div className="p-3 space-y-2">
+            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+              {editingId === 'new' ? t('agrienergy.trackers.add') : t('agrienergy.trackers.edit')}
+            </span>
+            {(
+              [
+                ['name', 'text', 'agrienergy.trackers.name'],
+                ['lon', 'number', 'agrienergy.trackers.lon'],
+                ['lat', 'number', 'agrienergy.trackers.lat'],
+                ['panel_length', 'number', 'agrienergy.trackers.panelLength'],
+                ['panel_width', 'number', 'agrienergy.trackers.panelWidth'],
+                ['nominal_power', 'number', 'agrienergy.trackers.nominalPower'],
+                ['clearance_height', 'number', 'agrienergy.trackers.clearanceHeight'],
+              ] as [keyof TrackerForm, string, string][]
+            ).map(([field, type, label]) => (
+              <label key={field} className="block text-[10px] text-gray-500 dark:text-gray-400">
+                {t(label as any)}
+                <input
+                  type={type}
+                  step={type === 'number' ? 'any' : undefined}
+                  value={form[field]}
+                  onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
+                  className={INPUT_CLASS}
+                />
+              </label>
+            ))}
+            {formError && <p className="text-[10px] text-red-600 dark:text-red-400">{formError}</p>}
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                onClick={handleSaveTracker}
+                disabled={savingTracker}
+                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs"
+              >
+                {savingTracker ? t('common.loading') : t('agrienergy.parks.save')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setEditingId(null);
+                  setFormError(null);
+                }}
+                disabled={savingTracker}
+                className="text-xs"
+              >
+                {t('agrienergy.parks.cancel')}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Per-park settings */}
+      {selectedPark && isEditable && (
+        <div className="space-y-2">
+          <p className="text-[10px] text-gray-500 dark:text-gray-400">{t('agrienergy.parks.settingsPerPark')}</p>
+          {(
+            [
+              ['signals', 'agrienergy.signals.title'],
+              ['algorithm', 'agrienergy.algorithms.title'],
+            ] as ['signals' | 'algorithm', string][]
+          ).map(([section, label]) => (
+            <Card
+              key={section}
+              className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setOpenSection(openSection === section ? null : section)}
+                className="w-full flex items-center gap-2 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors"
+              >
+                {openSection === section ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex-1 text-left">
+                  {t(label as any)}
+                </span>
+              </button>
+              {openSection === section && (
+                <div className="px-3 pb-3">
+                  {section === 'signals' ? (
+                    <ConfigureSignals
+                      parkId={selectedPark.park_id}
+                      currentMapping={parkMapping}
+                      onSaved={() => setReloadKey((k) => k + 1)}
+                    />
+                  ) : (
+                    <AlgorithmPanel
+                      parkId={selectedPark.park_id}
+                      currentAlgorithmId={parkAlgorithmId}
+                      onSaved={() => setReloadKey((k) => k + 1)}
+                    />
+                  )}
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
       )}
     </div>
   );
