@@ -163,13 +163,15 @@ class AlgorithmUpdate(BaseModel):
 
 
 class ParkSummary(BaseModel):
-    """One solar park (AgriSolarPark entity)."""
+    """One solar park (GreenEnergyGenerator; AgriSolarPark read during the change)."""
     park_id: str
     name: str
     ref_agri_parcel: str  # URN of the parcel
     parcel_name: Optional[str] = None
     tracker_count: int = 0
     tracker_ids: List[str] = Field(default_factory=list)
+    type: Optional[str] = None
+    axis_azimuth: Optional[float] = None  # common axis of its trackers; None when unset or mixed
 
 
 class ParksResponse(BaseModel):
@@ -184,6 +186,39 @@ class CreateParkRequest(BaseModel):
 class ParkTrackerItem(BaseModel):
     tracker_id: str
     name: Optional[str] = None
+    lon: Optional[float] = None
+    lat: Optional[float] = None
+    axis_azimuth: Optional[float] = None
+    panel_length: Optional[float] = None
+    panel_width: Optional[float] = None
+    nominal_power: Optional[float] = None
+    clearance_height: Optional[float] = None
+
+
+class CreateTrackerRequest(BaseModel):
+    """One tracker line of a park. Every value is the user's: nothing is defaulted."""
+    name: str = Field(..., min_length=1)
+    lon: float = Field(..., ge=-180, le=180)
+    lat: float = Field(..., ge=-90, le=90)
+    axis_azimuth: float = Field(..., ge=0, lt=360, description="Rotation axis, degrees clockwise from north")
+    panel_length: Optional[float] = Field(None, gt=0, description="m, perpendicular to the axis")
+    panel_width: Optional[float] = Field(None, gt=0, description="m, along the axis")
+    nominal_power: Optional[float] = Field(None, gt=0, description="W")
+    clearance_height: Optional[float] = Field(None, gt=0, description="m above the ground")
+
+
+class UpdateTrackerRequest(BaseModel):
+    name: Optional[str] = Field(None, min_length=1)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    panel_length: Optional[float] = Field(None, gt=0)
+    panel_width: Optional[float] = Field(None, gt=0)
+    nominal_power: Optional[float] = Field(None, gt=0)
+    clearance_height: Optional[float] = Field(None, gt=0)
+
+
+class ParkAxisUpdate(BaseModel):
+    axis_azimuth: float = Field(..., ge=0, lt=360)
 
 
 class ParcelItem(BaseModel):

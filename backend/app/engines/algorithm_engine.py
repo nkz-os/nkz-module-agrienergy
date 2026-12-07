@@ -64,7 +64,7 @@ class AlgorithmEngine:
     ) -> tuple[float, float]:
         """
         Convert algorithm result to (tilt, azimuth). Applies rotation_axis when set:
-        north_south or east_west → keep current azimuth; two_axis or None → use result.
+        north_south, east_west or single_axis → keep current azimuth; two_axis or None → use result.
         """
         if result is None:
             return (current_tilt, current_azimuth)
@@ -75,7 +75,7 @@ class AlgorithmEngine:
         azimuth = result.get("azimuth")
         new_tilt = float(tilt) if tilt is not None else current_tilt
         new_azimuth = float(azimuth) if azimuth is not None else current_azimuth
-        if rotation_axis in ("north_south", "east_west"):
+        if rotation_axis in ("north_south", "east_west", "single_axis"):
             new_azimuth = current_azimuth
         return (new_tilt, new_azimuth)
         

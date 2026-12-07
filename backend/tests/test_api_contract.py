@@ -90,7 +90,8 @@ class TestParks:
         assert r.status_code == 201
         tenant, entity = orion_world.created[0]
         assert tenant == TENANT  # hyphens intact — THE regression test
-        assert entity["type"] == "AgriSolarPark"
+        assert entity["type"] == "GreenEnergyGenerator"
+        assert entity["generationSources"]["value"] == ["solar"]
         assert entity["hasAgriParcel"]["object"] == "urn:ngsi-ld:AgriParcel:p1"
 
     def test_create_park_orion_down_502(self, client, orion_world):
@@ -224,37 +225,57 @@ class TestTrackerStatusCropShade:
         assert client.get(self.URL, params={"tracker_id": self.TID}).json()["crop_shade"] is None
 
 
-class TestTrackerPatches:
-    def test_algorithm_preset_resolved_and_appended(self, client, orion_world):
-        orion_world.add(make_tracker())
-        r = client.patch(f"{API}/trackers/urn:ngsi-ld:AgriEnergyTracker:t1/algorithm",
-                         json={"activeAlgorithm": {"id": "wind_barrier"}})
+PARK = "urn:ngsi-ld:GreenEnergyGenerator:park1"
+
+
+def _park():
+    return {"id": PARK, "type": "GreenEnergyGenerator",
+            "name": {"type": "Property", "value": "P1"},
+            "generationSources": {"type": "Property", "value": ["solar"]},
+            "hasAgriParcel": {"type": "Relationship", "object": "urn:ngsi-ld:AgriParcel:p1"}}
+
+
+class TestParkSettings:
+    """Algorithm and signal mapping are chosen per park; the per-tracker routes are gone."""
+
+    def test_algorithm_preset_resolved_and_appended_on_park(self, client, orion_world):
+        orion_world.add(_park())
+        r = client.patch(f"{API}/parks/{PARK}/algorithm", json={"activeAlgorithm": {"id": "wind_barrier"}})
         assert r.status_code == 200
         tenant, eid, attrs = orion_world.appended[-1]
-        assert tenant == TENANT
-        assert "activeAlgorithm" in attrs
+        assert (tenant, eid) == (TENANT, PARK)
         assert attrs["activeAlgorithm"]["value"]["if"]  # resolved logic, not the id
 
     def test_algorithm_unknown_preset_400(self, client, orion_world):
-        orion_world.add(make_tracker())
-        r = client.patch(f"{API}/trackers/urn:ngsi-ld:AgriEnergyTracker:t1/algorithm",
-                         json={"activeAlgorithm": {"id": "nope"}})
+        orion_world.add(_park())
+        r = client.patch(f"{API}/parks/{PARK}/algorithm", json={"activeAlgorithm": {"id": "nope"}})
         assert r.status_code == 400
 
-    def test_signal_mapping_appended(self, client, orion_world):
-        orion_world.add(make_tracker())
+    def test_signal_mapping_appended_on_park(self, client, orion_world):
+        orion_world.add(_park())
         body = {"signalMapping": [
-            {"contextKey": "weather.ghi",
-             "entityId": "urn:ngsi-ld:WeatherObserved:w1", "attribute": "solarRadiation"}
-        ]}
-        r = client.patch(
-            f"{API}/trackers/urn:ngsi-ld:AgriEnergyTracker:t1/signal-mapping", json=body)
+            {"contextKey": "weather.ghi", "entityId": "urn:ngsi-ld:WeatherObserved:w1", "attribute": "solarRadiation"}]}
+        r = client.patch(f"{API}/parks/{PARK}/signal-mapping", json=body)
         assert r.status_code == 200
-        _, _, attrs = orion_world.appended[-1]
+        _, eid, attrs = orion_world.appended[-1]
+        assert eid == PARK
         assert attrs["signalMapping"]["value"][0]["contextKey"] == "weather.ghi"
+
+    def test_old_park_type_is_read_only(self, client, orion_world):
+        orion_world.add({"id": "urn:ngsi-ld:AgriSolarPark:old", "type": "AgriSolarPark"})
+        r = client.patch(f"{API}/parks/urn:ngsi-ld:AgriSolarPark:old/algorithm",
+                         json={"activeAlgorithm": {"id": "wind_barrier"}})
+        assert r.status_code == 409
+        assert orion_world.appended == []
+
+    @pytest.mark.parametrize("route", ["algorithm", "signal-mapping"])
+    def test_per_tracker_routes_gone(self, client, orion_world, route):
+        orion_world.add(make_tracker())
+        r = client.patch(f"{API}/trackers/urn:ngsi-ld:AgriEnergyTracker:t1/{route}", json={})
+        assert r.status_code == 410
+        assert orion_world.appended == []
 
     def test_patch_orion_down_502(self, client, orion_world):
         orion_world.fail_all = True
-        r = client.patch(f"{API}/trackers/urn:x/algorithm",
-                         json={"activeAlgorithm": {"id": "wind_barrier"}})
+        r = client.patch(f"{API}/parks/{PARK}/algorithm", json={"activeAlgorithm": {"id": "wind_barrier"}})
         assert r.status_code == 502
