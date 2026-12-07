@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
+from nkz_platform_sdk.device_measurement import read_device_measurement
 
 from app.api.deps import orion_dep
 from app.middleware import get_tenant_id
@@ -31,7 +32,11 @@ from app.services.signal_resolver import parse_signal_mapping, resolve_signal_ma
 
 router = APIRouter(tags=["AgriEnergy Orchestrator"])
 
-DEFAULT_SIGNAL_ENTITY_TYPES = ("WeatherObserved", "AgriSensor")
+DEFAULT_SIGNAL_ENTITY_TYPES = ("WeatherObserved", "DeviceMeasurement", "AgriSensor")
+DEVICE_MEASUREMENT = "DeviceMeasurement"
+# The reading of a DeviceMeasurement is its numValue; a mapping points at that attribute.
+DEVICE_MEASUREMENT_VALUE_ATTR = "numValue"
+QUERY_PAGE = 1000
 
 
 @router.get("/status", response_model=TrackerStatusResponse)
@@ -92,12 +97,56 @@ async def get_tracker_status(
     )
 
 
+async def _query_all(orion, entity_type: str) -> list[dict]:
+    """Every entity of a type, page by page."""
+    out: list[dict] = []
+    offset = 0
+    while True:
+        page = list(await orion.query_entities(type=entity_type, limit=QUERY_PAGE, offset=offset))
+        out += page
+        if len(page) < QUERY_PAGE:
+            return out
+        offset += QUERY_PAGE
+
+
+def _device_measurement_source(entity: dict, device_names: dict) -> SignalSource | None:
+    """One logger channel as a signal source: «device · channel», its unit and last reading.
+
+    Read through the SDK, so the legacy and the SDM shape give the same channel. A
+    reading that is not a number (textValue) cannot feed the algorithm and is skipped.
+    """
+    reading = read_device_measurement(entity)
+    try:
+        value = float(reading.value)
+    except (TypeError, ValueError):
+        return None
+    channel = reading.channel or entity["id"].rsplit(":", 1)[-1]
+    device = device_names.get(reading.device_id) or reading.device_id or ""
+    observed = entity.get(DEVICE_MEASUREMENT_VALUE_ATTR)
+    observed_at = observed.get("observedAt") if isinstance(observed, dict) else None
+    return SignalSource(
+        entity_id=entity["id"],
+        entity_name=f"{device} · {channel}" if device else channel,
+        type=DEVICE_MEASUREMENT,
+        device_id=reading.device_id,
+        channel=channel,
+        attributes=[
+            SignalSourceAttribute(
+                name=DEVICE_MEASUREMENT_VALUE_ATTR,
+                last_value=value,
+                unit_code=reading.unit_code,
+                observed_at=observed_at or reading.date_observed,
+            )
+        ],
+    )
+
+
 @router.get("/signal-sources", response_model=SignalSourcesResponse)
 async def get_signal_sources(
     orion=Depends(orion_dep),
     entity_types: str = Query(
         default=",".join(DEFAULT_SIGNAL_ENTITY_TYPES),
-        description="Comma-separated NGSI-LD entity types (e.g. WeatherObserved,AgriSensor)",
+        description="Comma-separated NGSI-LD entity types (e.g. WeatherObserved,DeviceMeasurement)",
     ),
 ):
     """Entities usable as signal sources for algorithm context (UI dropdowns)."""
@@ -107,15 +156,24 @@ async def get_signal_sources(
     sources: list[SignalSource] = []
     try:
         entities_by_type: list[tuple[str, list[dict]]] = [
-            (etype, await orion.query_entities(type=etype, limit=500))
-            for etype in types_list
+            (etype, await _query_all(orion, etype)) for etype in types_list
         ]
+        device_names = (
+            {d.get("id"): entity_name(d) for d in await _query_all(orion, "Device")}
+            if DEVICE_MEASUREMENT in types_list
+            else {}
+        )
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="Context Broker unavailable") from exc
     for etype, entities in entities_by_type:
         for entity in entities:
             eid = entity.get("id")
             if not eid:
+                continue
+            if etype == DEVICE_MEASUREMENT:
+                source = _device_measurement_source(entity, device_names)
+                if source is not None:
+                    sources.append(source)
                 continue
             attrs = numeric_attributes_from_entity(entity)
             if not attrs:

@@ -119,6 +119,8 @@ class TrackerStatusResponse(BaseModel):
 class SignalSourceAttribute(BaseModel):
     name: str
     last_value: Optional[float] = None
+    unit_code: Optional[str] = None  # UN/CEFACT code of the reading (DeviceMeasurement numValue)
+    observed_at: Optional[str] = None  # when the last value was observed, as stored
 
 
 class SignalSource(BaseModel):
@@ -126,6 +128,8 @@ class SignalSource(BaseModel):
     entity_name: str
     type: str
     attributes: List[SignalSourceAttribute] = Field(default_factory=list)
+    device_id: Optional[str] = None  # DeviceMeasurement: the Device (logger sensor) it belongs to
+    channel: Optional[str] = None  # DeviceMeasurement: the channel (series key)
 
 
 class SignalSourcesResponse(BaseModel):
