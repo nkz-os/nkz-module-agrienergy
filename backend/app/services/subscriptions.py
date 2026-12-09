@@ -35,6 +35,9 @@ def _build_registrar() -> SubscriptionRegistrar:
         notification_url=settings.notification_url,
         subscriptions=[
             {"type": "WeatherObserved", "throttling": 60},
+            {"type": "SolarTracker", "throttling": 30},
+            {"type": "PhotovoltaicDevice", "throttling": 30},
+            # Old own types, read until their entities are recreated (Expand and Contract).
             {"type": "AgriEnergyTracker", "throttling": 30},
             {"type": PV_TYPE, "throttling": 30},
         ],

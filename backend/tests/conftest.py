@@ -313,3 +313,9 @@ def anon_client(orion_world):
     """No gateway identity: protected routes must 401."""
     with TestClient(fastapi_app) as c:
         yield c
+
+
+@pytest.fixture
+def actuation_on(monkeypatch):
+    """Turn tracker actuation on (it is off by default)."""
+    monkeypatch.setenv("AGRIENERGY_TRACKER_ACTUATION", "true")

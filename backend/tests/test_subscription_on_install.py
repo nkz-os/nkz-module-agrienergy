@@ -10,7 +10,7 @@ import pytest
 from app.services import subscriptions
 
 SECRET = "test-internal-secret"
-TYPES = {"WeatherObserved", "AgriEnergyTracker", "PhotovoltaicInstallation"}
+TYPES = {"WeatherObserved", "SolarTracker", "PhotovoltaicDevice", "AgriEnergyTracker", "PhotovoltaicInstallation"}
 
 
 @pytest.fixture(autouse=True)
@@ -54,7 +54,7 @@ async def test_registers_all_types_for_installed_tenants(orion_world, monkeypatc
 
     result = await subscriptions.reconcile_once()
 
-    assert result["ensured"]["created"] == 3 and result["ensured"]["errors"] == []
+    assert result["ensured"]["created"] == 5 and result["ensured"]["errors"] == []
     assert {t for t, _ in orion_world.created_subscriptions} == {"tenant-a"}
     assert {s["entities"][0]["type"] for _, s in orion_world.created_subscriptions} == TYPES
     for _, sub in orion_world.created_subscriptions:

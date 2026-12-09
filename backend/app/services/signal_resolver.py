@@ -19,6 +19,7 @@ REQUIRED_SIGNAL_STOW_TILT = 0.0
 class SignalResolution:
     values: dict[str, float] = field(default_factory=dict)
     missing_required: list[str] = field(default_factory=list)
+    units: dict[str, str] = field(default_factory=dict)  # contextKey -> unitCode, when the attribute has one
 
 
 def _get_float_attr(entity: dict, key: str, default: float = 0.0) -> float:
@@ -66,6 +67,7 @@ async def resolve_signal_mapping(orion, mapping: list[dict]) -> SignalResolution
     """
     values: dict[str, float] = {}
     missing_required: list[str] = []
+    units: dict[str, str] = {}
     for item in mapping:
         ctx_key = item["contextKey"]
         entity_id = item["entityId"]
@@ -90,6 +92,9 @@ async def resolve_signal_mapping(orion, mapping: list[dict]) -> SignalResolution
                     )
                 continue
             values[ctx_key] = _get_float_attr(entity, attr_name, 0.0)
+            unit = entity[attr_name].get("unitCode") if isinstance(entity[attr_name], dict) else None
+            if isinstance(unit, str) and unit:
+                units[ctx_key] = unit
         except httpx.HTTPError as exc:
             if required:
                 missing_required.append(ctx_key)
@@ -97,7 +102,7 @@ async def resolve_signal_mapping(orion, mapping: list[dict]) -> SignalResolution
                     "Required signal %s from %s failed: %s", ctx_key, entity_id, exc)
             else:
                 logger.debug("Optional signal %s from %s failed: %s", ctx_key, entity_id, exc)
-    return SignalResolution(values=values, missing_required=missing_required)
+    return SignalResolution(values=values, missing_required=missing_required, units=units)
 
 
 def context_from_flat_sensors(flat: dict[str, float]) -> dict:

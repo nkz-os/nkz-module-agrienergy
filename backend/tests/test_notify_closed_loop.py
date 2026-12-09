@@ -9,6 +9,9 @@ from tests.conftest import (
     make_notification, make_parcel, make_tracker,
 )
 
+# These tests exercise the actuation path, which is off by default.
+pytestmark = pytest.mark.usefixtures("actuation_on")
+
 NOTIFY = f"{API}/notify"
 T1 = "urn:ngsi-ld:AgriEnergyTracker:t1"
 
