@@ -23,14 +23,24 @@ export function localTypeName(type: string): string {
   return cut >= 0 ? type.slice(cut + 1) : type;
 }
 
+/** Type segment of an NGSI-LD id (`urn:ngsi-ld:<Type>:...`), or null. */
+export function typeFromEntityId(id: string): string | null {
+  const m = /^urn:ngsi-ld:([^:]+):/.exec(id);
+  return m ? m[1] : null;
+}
+
 export function panelModeFor(
   selectedEntityId: string | null | undefined,
   selectedEntityType: string | null | undefined,
 ): PanelMode {
   if (!selectedEntityId) return 'parks';
-  // A selection without type metadata is still tried as a tracker.
-  if (!selectedEntityType) return 'tracker';
-  const name = localTypeName(selectedEntityType);
+  // The host map selects entities it draws without a layer prefix (trackers,
+  // photovoltaic devices) with type 'Unknown': fall back to the id.
+  const declared = selectedEntityType && selectedEntityType !== 'Unknown' ? selectedEntityType : null;
+  const type = declared ?? typeFromEntityId(selectedEntityId);
+  // A selection whose type cannot be known is still tried as a tracker.
+  if (!type) return 'tracker';
+  const name = localTypeName(type);
   if (TRACKER_TYPES.has(name)) return 'tracker';
   if (PARK_CONTEXT_TYPES.has(name)) return 'parks';
   return 'none';
