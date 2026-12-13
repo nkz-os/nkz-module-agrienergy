@@ -13,7 +13,8 @@
     "dev": "vite --port 5003",
     "build:module": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:frontend": "node --experimental-strip-types --test tests/frontend/*.test.mjs"
   },
   "dependencies": {
     "@nekazari/design-tokens": "^0.1.0-alpha.0",

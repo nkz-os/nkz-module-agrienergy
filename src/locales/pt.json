@@ -151,6 +151,11 @@
         "tracker_without_location": "O seguidor não tem localização.",
         "evaluation_failed": "A avaliação do algoritmo falhou."
       }
+    },
+    "page": {
+      "title": "Agrivoltaica",
+      "subtitle": "Parques solares e seguidores da exploração.",
+      "backToParks": "Voltar aos parques"
     }
   },
   "common": {

@@ -151,6 +151,11 @@
         "tracker_without_location": "Le tracker n'a pas de position.",
         "evaluation_failed": "L'évaluation de l'algorithme a échoué."
       }
+    },
+    "page": {
+      "title": "Agrivoltaïsme",
+      "subtitle": "Parcs solaires et trackers de l'exploitation.",
+      "backToParks": "Retour aux parcs"
     }
   },
   "common": {

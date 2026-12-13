@@ -151,6 +151,11 @@
         "tracker_without_location": "El seguidor no té ubicació.",
         "evaluation_failed": "Ha fallat l'avaluació de l'algorisme."
       }
+    },
+    "page": {
+      "title": "Agrivoltaica",
+      "subtitle": "Parcs solars i seguidors de l'explotació.",
+      "backToParks": "Tornar als parcs"
     }
   },
   "common": {

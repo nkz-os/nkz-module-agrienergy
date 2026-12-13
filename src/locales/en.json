@@ -151,6 +151,11 @@
         "tracker_without_location": "Tracker has no location.",
         "evaluation_failed": "Algorithm evaluation failed."
       }
+    },
+    "page": {
+      "title": "Agrivoltaics",
+      "subtitle": "Solar parks and trackers of the farm.",
+      "backToParks": "Back to parks"
     }
   },
   "common": {
