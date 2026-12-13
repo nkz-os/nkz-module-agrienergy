@@ -50,6 +50,9 @@ jobs:
             - name: Type check
               run: pnpm run typecheck
 
+            - name: Frontend unit tests
+              run: pnpm run test:frontend
+
             - name: Set up Python
               uses: actions/setup-python@v5
               with:

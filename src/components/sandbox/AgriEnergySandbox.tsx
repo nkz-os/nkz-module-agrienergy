@@ -1,8 +1,9 @@
 /**
  * AgriEnergySandbox — Main context-panel component for the AgriEnergy module.
  *
- * - No entity selected: shows ParkOverview
+ * - No entity, or a parcel / park / photovoltaic installation selected: shows ParkOverview
  * - SolarTracker (or legacy AgriEnergyTracker) selected: shows TrackerDashboard + collapsible sections
+ * - Any other entity: renders nothing
  */
 import { fetchWithAuth } from '../../services/fetchWithAuth';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -14,6 +15,7 @@ import { ParkOverview } from '../park/ParkOverview';
 import { TrackerDashboard } from '../tracker/TrackerDashboard';
 import { AlgorithmPanel } from '../tracker/AlgorithmPanel';
 import { ConfigureSignals } from './ConfigureSignals';
+import { panelModeFor } from './panelMode';
 
 const agrienergyAccent = { base: '#F97316', soft: '#FFF7ED', strong: '#C2410C' };
 
@@ -85,16 +87,11 @@ export const AgriEnergySandbox: React.FC = () => {
   const { t } = useTranslation();
   const viewer = useViewerOptional();
   const selectedEntityId = viewer?.selectedEntityId ?? null;
-  // Only trackers are relevant to this panel. When another entity type is
-  // selected (parcel, device, ...) stay quiet instead of polling a 404.
-  // A missing type is still attempted (selections made without type metadata).
+  // Only trackers are polled for status; parcels, parks and photovoltaic
+  // installations show the park list; other entity types render nothing.
   const selectedEntityType = viewer?.selectedEntityType ?? null;
-  const trackerId =
-    selectedEntityId && (!selectedEntityType ||
-      selectedEntityType.includes('SolarTracker') ||
-      selectedEntityType.includes('AgriEnergyTracker'))
-      ? selectedEntityId
-      : null;
+  const mode = panelModeFor(selectedEntityId, selectedEntityType);
+  const trackerId = mode === 'tracker' ? selectedEntityId : null;
 
   const [status, setStatus] = useState<TrackerStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -130,8 +127,7 @@ export const AgriEnergySandbox: React.FC = () => {
     return () => clearInterval(id);
   }, [trackerId, fetchStatus]);
 
-  // No entity selected — show park overview
-  if (!selectedEntityId) {
+  if (mode === 'parks') {
     return (
       <SlotShell moduleId="agrienergy" accent={agrienergyAccent}>
         <ParkOverview />
@@ -140,7 +136,7 @@ export const AgriEnergySandbox: React.FC = () => {
   }
 
   // Another module's entity is selected — this panel has nothing to show
-  if (!trackerId) return null;
+  if (mode === 'none' || !trackerId) return null;
 
   // Entity selected but no data yet
   if (!status && !statusError) {

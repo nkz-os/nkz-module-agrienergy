@@ -151,6 +151,11 @@
         "tracker_without_location": "Jarraitzaileak ez du kokalekurik.",
         "evaluation_failed": "Algoritmoaren ebaluazioak huts egin du."
       }
+    },
+    "page": {
+      "title": "Agrivoltaika",
+      "subtitle": "Ustiategiko eguzki-parkeak eta jarraitzaileak.",
+      "backToParks": "Itzuli parkeetara"
     }
   },
   "common": {
