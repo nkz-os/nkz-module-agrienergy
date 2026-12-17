@@ -115,6 +115,31 @@ async def test_disabled_tenant_loses_these_subscriptions(orion_world, monkeypatc
     assert "tenant-b" not in subscriptions._ensured  # on-use path re-ensures after re-enable
 
 
+async def test_reconciler_rearms_a_paused_subscription_between_full_passes(orion_world, monkeypatch):
+    """Orion pauses after three failures and never resumes: do not wait an hour."""
+    import asyncio
+
+    import nkz_platform_sdk.subscriptions as sdk_subs
+
+    _installs(monkeypatch, enabled=["tenant-a"])
+    monkeypatch.setattr(subscriptions, "_registrar", None)
+    weather = "urn:ngsi-ld:Subscription:agrienergy:WeatherObserved"
+    waited = []
+
+    async def fake_sleep(seconds):
+        waited.append(seconds)
+        sub = next(s for s in orion_world.subscriptions if s["id"] == weather)
+        if len(waited) == 2:  # after the early full pass; the next one is an hour away
+            sub.update(isActive=False, status="paused")
+        elif len(waited) > 2 and sub["isActive"] is True:
+            raise asyncio.CancelledError
+        assert sum(waited) < 3600, "still paused at the next full pass"
+
+    monkeypatch.setattr(sdk_subs.asyncio, "sleep", fake_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await subscriptions.run_subscription_reconciler(60)
+
+
 async def test_aggregation_tenants_come_from_the_platform(monkeypatch):
     from app.tenants import discover_tenants
 

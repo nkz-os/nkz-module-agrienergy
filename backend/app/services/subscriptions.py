@@ -7,7 +7,8 @@ Converged at startup, periodically and on the install hint
 nothing touched when the platform cannot answer. The ensure-on-use path stays
 as a fallback for a tenant enabled between heal cycles. Idempotent: deterministic ids, and since
 SDK 0.8.5 an existing subscription is PATCHed onto the declaration (auth
-header, re-armed if Orion paused it).
+header, re-armed if Orion paused it). Since SDK 0.27 a light check between
+passes re-arms the paused ones.
 """
 
 import asyncio
@@ -27,10 +28,20 @@ PV_TYPE = "PhotovoltaicInstallation"
 _ensured: set[str] = set()
 
 
+class _Registrar(SubscriptionRegistrar):
+    """Forgets what the on-use path memoized once a tenant loses its subscriptions."""
+
+    async def reconcile_installations(self, module_id: str, **installed_kwargs) -> dict:
+        result = await super().reconcile_installations(module_id, **installed_kwargs)
+        if result.get("removed", {}).get("removed"):
+            _ensured.clear()  # a later re-enable is ensured again on first use
+        return result
+
+
 def _build_registrar() -> SubscriptionRegistrar:
     settings = get_settings()
     internal_service_secret = os.getenv("INTERNAL_SERVICE_SECRET", "")
-    return SubscriptionRegistrar(
+    return _Registrar(
         orion_url=_strip_ngsi_path(settings.context_broker_url),
         notification_url=settings.notification_url,
         subscriptions=[
@@ -98,10 +109,6 @@ async def reconcile_once() -> dict | None:
         logger.warning("Subscription reconcile skipped: %s", result.get("reason"))
         return result
     ensured, removed = result["ensured"], result["removed"]
-    if removed["removed"]:
-        # A tenant lost its subscriptions: forget what the on-use path memoized,
-        # so a later re-enable is ensured again on first use.
-        _ensured.clear()
     logger.info(
         "Subscriptions reconciled: created=%d converged=%d removed=%d errors=%d",
         ensured.get("created", 0), ensured.get("converged", 0), removed["removed"],
@@ -113,12 +120,15 @@ async def reconcile_once() -> dict | None:
 
 
 async def run_subscription_reconciler(interval_minutes: int) -> None:
-    """Reconcile now, then every `interval_minutes`. Never raises (until cancelled)."""
-    while True:
-        try:
-            await reconcile_once()
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:  # noqa: BLE001
-            logger.warning("Subscription reconcile failed: %s", e)
-        await asyncio.sleep(interval_minutes * 60)
+    """Reconcile now, then every `interval_minutes`. Never raises (until cancelled).
+
+    The SDK loop also re-arms, between passes, the subscriptions Orion paused.
+    """
+    try:
+        if await reconcile_once() is None:
+            return  # not configured; reconcile_once logged why
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Initial subscription reconcile failed: %s", e)
+    await get_registrar().periodic_reconcile(MODULE_ID, interval_minutes)
