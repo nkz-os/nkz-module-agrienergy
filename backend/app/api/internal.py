@@ -3,6 +3,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from nkz_platform_sdk.installations import InstalledTenantsUnavailable
 
 from app.middleware.internal_auth import verify_internal_secret
 from app.services.daily_aggregation import run_daily_aggregation, run_tenant_daily_aggregation
@@ -28,5 +29,7 @@ async def trigger_daily_aggregation(
         summary = await run_tenant_daily_aggregation(tenant_id, target_day)
         return {"status": "ok", "summary": summary}
 
-    result = await run_daily_aggregation(target_day=target_day)
-    return result
+    try:
+        return await run_daily_aggregation(target_day=target_day)
+    except InstalledTenantsUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Installed tenants unavailable") from exc

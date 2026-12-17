@@ -123,12 +123,15 @@ async def test_aggregation_tenants_come_from_the_platform(monkeypatch):
     assert await discover_tenants() == ["tenant-a"]
 
 
-async def test_aggregation_skips_when_platform_unavailable(monkeypatch):
+async def test_platform_unavailable_is_not_an_empty_platform(monkeypatch):
+    from nkz_platform_sdk.installations import InstalledTenantsUnavailable
+
     from app.tenants import discover_tenants
 
     monkeypatch.delenv("AGGREGATION_TENANTS", raising=False)
     _platform_down(monkeypatch)
-    assert await discover_tenants() == []
+    with pytest.raises(InstalledTenantsUnavailable):
+        await discover_tenants()
 
 
 async def test_aggregation_env_override(monkeypatch):
