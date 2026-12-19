@@ -20,6 +20,7 @@
       "settingsPerPark": "Algoritmoa eta seinaleak parke osoari aplikatzen zaizkio.",
       "axisAzimuth": "Ardatzaren azimuta (°)",
       "axisHint": "Iparraldetik erlojuaren norantzan, 0tik 360 baino gutxiagora. Parkeko jarraitzaile guztiei aplikatzen zaie.",
+      "axisWithFirstTracker": "Lehen jarraitzaile-lerroarekin gordeko da.",
       "axisSaved": "Ardatza gordeta",
       "axisError": "Sartu 0tik 360 baino gutxiagoko balio bat"
     },

@@ -20,6 +20,7 @@
       "settingsPerPark": "Algorithm and signals apply to the whole park.",
       "axisAzimuth": "Axis azimuth (°)",
       "axisHint": "Degrees clockwise from north, 0 to under 360. Applies to all trackers in the park.",
+      "axisWithFirstTracker": "It will be saved with the first tracker line.",
       "axisSaved": "Axis saved",
       "axisError": "Enter a value from 0 to under 360"
     },

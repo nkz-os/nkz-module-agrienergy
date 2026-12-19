@@ -20,6 +20,7 @@
       "settingsPerPark": "L'algorithme et les signaux s'appliquent à tout le parc.",
       "axisAzimuth": "Azimut de l'axe (°)",
       "axisHint": "Degrés dans le sens horaire depuis le nord, de 0 à moins de 360. S'applique à tous les trackers du parc.",
+      "axisWithFirstTracker": "Il sera enregistré avec la première ligne de trackers.",
       "axisSaved": "Axe enregistré",
       "axisError": "Saisissez une valeur de 0 à moins de 360"
     },
