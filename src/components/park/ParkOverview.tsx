@@ -9,6 +9,7 @@ import { useTranslation, useViewerOptional } from '@nekazari/sdk';
 import { StatusBadge } from '../ui/StatusBadge';
 import { ConfigureSignals } from '../sandbox/ConfigureSignals';
 import { AlgorithmPanel } from '../tracker/AlgorithmPanel';
+import { axisForNewTracker, parseAxis } from './parkAxis';
 import {
   Building2,
   Plus,
@@ -254,8 +255,8 @@ export const ParkOverview: React.FC = () => {
 
   const handleSaveAxis = async () => {
     if (!selectedParkId) return;
-    const value = parseNum(axisInput);
-    if (value === undefined || !Number.isFinite(value) || value < 0 || value >= 360) {
+    const value = parseAxis(axisInput);
+    if (value === undefined) {
       setAxisMsg('error');
       return;
     }
@@ -326,13 +327,15 @@ export const ParkOverview: React.FC = () => {
     try {
       let res: Response;
       if (editingId === 'new') {
-        if (selectedPark?.axis_azimuth == null) {
-          setFormError(t('agrienergy.trackers.axisRequired'));
+        if (!selectedPark) return;
+        const parkAxis = axisForNewTracker(selectedPark, axisInput);
+        if ('error' in parkAxis) {
+          setFormError(t(parkAxis.error as any));
           return;
         }
         res = await fetchWithAuth(
           `/api/agrienergy/parks/${encodeURIComponent(selectedParkId)}/trackers`,
-          { method: 'POST', body: JSON.stringify({ ...body, axis_azimuth: selectedPark.axis_azimuth }) }
+          { method: 'POST', body: JSON.stringify({ ...body, axis_azimuth: parkAxis.axis }) }
         );
       } else {
         res = await fetchWithAuth(`/api/agrienergy/trackers/${encodeURIComponent(editingId)}`, {
@@ -554,14 +557,19 @@ export const ParkOverview: React.FC = () => {
                 className={INPUT_CLASS}
                 aria-label={t('agrienergy.parks.axisAzimuth')}
               />
-              <Button
-                size="sm"
-                onClick={handleSaveAxis}
-                className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
-              >
-                {t('agrienergy.parks.save')}
-              </Button>
+              {selectedPark.tracker_count > 0 && (
+                <Button
+                  size="sm"
+                  onClick={handleSaveAxis}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
+                >
+                  {t('agrienergy.parks.save')}
+                </Button>
+              )}
             </div>
+            {selectedPark.tracker_count === 0 && (
+              <p className="text-[10px] text-nkz-muted">{t('agrienergy.parks.axisWithFirstTracker')}</p>
+            )}
             {axisMsg === 'ok' && (
               <p className="text-[10px] text-emerald-600 dark:text-emerald-400">{t('agrienergy.parks.axisSaved')}</p>
             )}

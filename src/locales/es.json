@@ -20,6 +20,7 @@
       "settingsPerPark": "El algoritmo y las señales se aplican a todo el parque.",
       "axisAzimuth": "Acimut del eje (°)",
       "axisHint": "Grados en sentido horario desde el norte, de 0 a menos de 360. Se aplica a todos los seguidores del parque.",
+      "axisWithFirstTracker": "Se guardará con la primera línea de seguidores.",
       "axisSaved": "Eje guardado",
       "axisError": "Introduce un valor de 0 a menos de 360"
     },

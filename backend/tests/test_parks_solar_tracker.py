@@ -99,6 +99,25 @@ def test_park_axis_updates_only_its_trackers(client, two_parks_one_parcel):
                for _, _, a in two_parks_one_parcel.appended)
 
 
+def test_axis_of_a_park_without_trackers_is_refused(client, orion_world):
+    """The axis lives on the trackers: with none there is nowhere to store it."""
+    orion_world.add(park(PARK_A, "North"))
+    r = client.patch(f"{API}/parks/{PARK_A}/axis", json={"axis_azimuth": 90})
+    assert r.status_code == 409
+    assert "no trackers" in r.json()["detail"].lower()
+    assert orion_world.appended == []
+
+
+def test_first_tracker_gives_the_park_its_axis(client, orion_world):
+    orion_world.add(park(PARK_A, "North"))
+    r = client.post(f"{API}/parks/{PARK_A}/trackers",
+                    json={"name": "Line 1", "lon": -1.61, "lat": 42.81, "axis_azimuth": 90})
+    assert r.status_code == 201, r.text
+    listed = {p["park_id"]: p for p in client.get(f"{API}/parks").json()["parks"]}[PARK_A]
+    assert listed["axis_azimuth"] == 90
+    assert client.patch(f"{API}/parks/{PARK_A}/axis", json={"axis_azimuth": 0}).status_code == 200
+
+
 def test_update_tracker_location_and_panel(client, two_parks_one_parcel):
     tid = "urn:ngsi-ld:SolarTracker:t01"
     r = client.patch(f"{API}/trackers/{tid}", json={"lat": 42.9, "panel_width": 1.1})

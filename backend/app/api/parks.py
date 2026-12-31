@@ -246,11 +246,17 @@ async def update_tracker(tracker_id: str, body: UpdateTrackerRequest, orion=Depe
 
 @router.patch("/parks/{park_id}/axis")
 async def update_park_axis(park_id: str, body: ParkAxisUpdate, orion=Depends(orion_dep)):
-    """Set the rotation axis of every tracker of the park (the axis is per park)."""
+    """Set the rotation axis of every tracker of the park (the axis is per park).
+
+    The axis is stored on the trackers: a park without them gets it with the first one.
+    """
     park = await _park_or_404(orion, park_id)
     _require_new_park(park)
     try:
         trackers = await _trackers_of(orion, park)
+        if not trackers:
+            raise HTTPException(status_code=409,
+                                detail="The park has no trackers; the axis is set with the first one")
         for t in trackers:
             await orion.append_entity_attrs(t["id"], {"axisAzimuth": prop(body.axis_azimuth)})
     except httpx.HTTPError as exc:

@@ -20,6 +20,7 @@
       "settingsPerPark": "L'algorisme i els senyals s'apliquen a tot el parc.",
       "axisAzimuth": "Azimut de l'eix (°)",
       "axisHint": "Graus en sentit horari des del nord, de 0 a menys de 360. S'aplica a tots els seguidors del parc.",
+      "axisWithFirstTracker": "Es desarà amb la primera línia de seguidors.",
       "axisSaved": "Eix desat",
       "axisError": "Introdueix un valor de 0 a menys de 360"
     },
