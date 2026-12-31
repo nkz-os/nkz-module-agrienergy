@@ -36,3 +36,8 @@ async def test_runs_once_the_platform_answers(monkeypatch):
 async def test_no_tenants_is_a_clean_run(monkeypatch):
     _answers(monkeypatch, {"status": "skipped", "reason": "no_tenants"})
     assert await job.main() == 0
+
+
+async def test_reader_failures_fail_the_job(monkeypatch):
+    _answers(monkeypatch, {"status": "error", "tenants": 1, "read_errors": 3})
+    assert await job.main() == 1
