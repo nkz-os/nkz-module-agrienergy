@@ -27,7 +27,7 @@ async def trigger_daily_aggregation(
 
     if tenant_id:
         summary = await run_tenant_daily_aggregation(tenant_id, target_day)
-        return {"status": "ok", "summary": summary}
+        return {"status": "error" if summary.get("read_errors") else "ok", "summary": summary}
 
     try:
         return await run_daily_aggregation(target_day=target_day)

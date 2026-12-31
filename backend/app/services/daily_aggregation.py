@@ -11,7 +11,7 @@ from app.services.finbridge_client import FinBridgeEmitter
 from app.services.ngsi_helpers import ref_agri_parcel_from_entity
 from app.services.orion import get_orion, prop, resolve_device_ref
 from app.services import solar_model as sm
-from app.services.timeseries_client import TimeseriesReaderClient
+from app.services.timeseries_client import TimeseriesReadError, TimeseriesReaderClient
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +53,22 @@ async def aggregate_tracker_day(
 
     points: list[dict] = []
     source_entity = tracker_id
+    failed: TimeseriesReadError | None = None
     for eid in entity_candidates:
-        points = await ts_client.fetch_power_series(eid, since, until)
+        try:
+            points = await ts_client.fetch_power_series(eid, since, until)
+        except TimeseriesReadError as exc:   # still try the next candidate (the tracker's Device)
+            logger.warning("aggregation: read failed for %s (tracker %s, tenant=%s): %s",
+                           eid, tracker_id, tenant_id, exc)
+            failed, points = exc, []
+            continue
         if points:
             source_entity = eid
             break
+    if not points and failed is not None:
+        logger.error("aggregation: tracker %s not aggregated, tenant=%s: %s", tracker_id, tenant_id, failed)
+        return {"tracker_id": tracker_id, "date": target_day.isoformat(),
+                "skipped": True, "read_error": failed.status if failed.status is not None else "unreachable"}
 
     generation_wh = trapezoidal_wh(points)
     result: dict[str, Any] = {
@@ -144,6 +155,7 @@ async def run_tenant_daily_aggregation(
         "date": target_day.isoformat(),
         "trackers_processed": len(results),
         "finbridge_emitted": emitted,
+        "read_errors": sum(1 for r in results if "read_error" in r),
         "results": results,
     }
 
@@ -163,8 +175,10 @@ async def run_daily_aggregation(
     for tenant_id in tenants:
         summaries.append(await run_tenant_daily_aggregation(tenant_id, target_day))
 
+    read_errors = sum(s.get("read_errors", 0) for s in summaries)
     return {
-        "status": "ok",
+        "status": "error" if read_errors else "ok",
+        "read_errors": read_errors,
         "tenants": len(summaries),
         "summaries": summaries,
     }

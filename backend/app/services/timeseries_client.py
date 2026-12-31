@@ -17,6 +17,19 @@ logger = logging.getLogger(__name__)
 
 POWER_ATTRIBUTES = ("measuredPowerW", "powerW", "measured_w", "power_w")
 
+# The reader's 404 when it resolves no series for the entity (timeseries-reader v2 data route).
+# Any other 404 (a wrong route or base URL) is a failure, not "no data".
+NO_SERIES_ERROR = "No weather or device timeseries resolved for this entity"
+
+
+class TimeseriesReadError(Exception):
+    """The reader refused, failed or was unreachable: not the same as a day without data."""
+
+    def __init__(self, status: int | None, entity_id: str, detail: str = ""):
+        self.status = status
+        self.entity_id = entity_id
+        super().__init__(f"timeseries read failed status={status} entity={entity_id} {detail}".strip())
+
 
 class TimeseriesReaderClient:
     """Query telemetry power series via timeseries-reader v2 API."""
@@ -60,6 +73,11 @@ class TimeseriesReaderClient:
                 sig = generate_hmac_signature(self.bearer_token, self.tenant_id)
                 if sig:
                     headers["X-Auth-Signature"] = sig
+        else:
+            # No token: sign as a module (signature over the empty token), as the reader accepts.
+            sig = generate_hmac_signature("", self.tenant_id)
+            if sig:
+                headers["X-Auth-Signature"] = sig
         return headers
 
     async def fetch_power_series(
@@ -69,13 +87,14 @@ class TimeseriesReaderClient:
         until: datetime,
         limit: int = 5000,
     ) -> list[dict[str, Any]]:
-        """Return normalised ``[{ts, value}]`` for the first attribute with data."""
-        if not self.bearer_token:
-            logger.warning(
-                "timeseries: no worker JWT — cannot query %s (tenant=%s)",
-                entity_id, self.tenant_id,
-            )
-            return []
+        """Return normalised ``[{ts, value}]`` for the first attribute with data.
+
+        ``[]`` means the reader answered and has no power series for this entity and day.
+        A refusal, a server error or an unreachable reader raises ``TimeseriesReadError``.
+        """
+        auth = self._headers()
+        if "Authorization" not in auth and "X-Auth-Signature" not in auth:
+            raise TimeseriesReadError(None, entity_id, "no worker token and no HMAC_SECRET")
 
         since_s = since.isoformat().replace("+00:00", "Z")
         until_s = until.isoformat().replace("+00:00", "Z")
@@ -90,21 +109,36 @@ class TimeseriesReaderClient:
                 "limit": limit,
             }
             try:
+                # Fresh headers per request: the signature's timestamp is valid for 300 s.
                 resp = await self._client.get(url, params=params, headers=self._headers())
-                if resp.status_code == 400:
-                    continue
-                resp.raise_for_status()
-                body = resp.json()
-                points = _normalise_columnar(body, attr)
-                if points:
-                    return points
             except httpx.HTTPError as exc:
-                logger.debug(
-                    "timeseries %s attr=%s failed: %s", entity_id, attr, exc)
+                raise TimeseriesReadError(None, entity_id, type(exc).__name__) from exc
+            # A well-formed attribute the reader does not hold comes back 200 and empty;
+            # 400 is a malformed request, so it is a failure like any other non-200.
+            if resp.status_code == 404 and _error_of(resp) == NO_SERIES_ERROR:
+                return []
+            if resp.status_code != 200:
+                raise TimeseriesReadError(resp.status_code, entity_id, f"attr={attr}")
+            try:
+                body = resp.json()
+            except ValueError as exc:
+                raise TimeseriesReadError(200, entity_id, f"attr={attr} body is not JSON") from exc
+            points = _normalise_columnar(body if isinstance(body, dict) else {}, attr)
+            if points:
+                return points
         return []
 
     async def close(self) -> None:
         await self._client.aclose()
+
+
+def _error_of(resp: httpx.Response) -> str | None:
+    """The ``error`` field of a JSON error body, or None."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return None
+    return body.get("error") if isinstance(body, dict) else None
 
 
 def _normalise_columnar(body: dict, attr: str) -> list[dict[str, Any]]:

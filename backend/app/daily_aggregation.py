@@ -33,7 +33,7 @@ async def _run() -> dict:
 
 
 async def main() -> int:
-    """Returns the exit code: 1 when the tenants to aggregate could not be read."""
+    """Returns the exit code: 1 when the tenants, or any tracker's telemetry, could not be read."""
     try:
         result = await _run()
     except InstalledTenantsUnavailable as exc:
@@ -41,6 +41,10 @@ async def main() -> int:
         return 1
     logger.info("daily-aggregation finished: %s", result.get("status"))
     logger.info("processed %d tenant(s)", result.get("tenants", 0))
+    if result.get("status") == "error":
+        logger.error("daily-aggregation: %d tracker(s) not aggregated (telemetry read failed)",
+                     result.get("read_errors", 0))
+        return 1
     return 0
 
 
