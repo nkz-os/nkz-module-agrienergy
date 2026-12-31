@@ -17,6 +17,10 @@ logger = logging.getLogger(__name__)
 
 POWER_ATTRIBUTES = ("measuredPowerW", "powerW", "measured_w", "power_w")
 
+# The reader's 404 when it resolves no series for the entity (timeseries-reader v2 data route).
+# Any other 404 (a wrong route or base URL) is a failure, not "no data".
+NO_SERIES_ERROR = "No weather or device timeseries resolved for this entity"
+
 
 class TimeseriesReadError(Exception):
     """The reader refused, failed or was unreachable: not the same as a day without data."""
@@ -109,19 +113,32 @@ class TimeseriesReaderClient:
                 resp = await self._client.get(url, params=params, headers=self._headers())
             except httpx.HTTPError as exc:
                 raise TimeseriesReadError(None, entity_id, type(exc).__name__) from exc
-            if resp.status_code == 400:  # this attribute is not stored for the entity
-                continue
-            if resp.status_code == 404:  # no series at all for this entity
+            # A well-formed attribute the reader does not hold comes back 200 and empty;
+            # 400 is a malformed request, so it is a failure like any other non-200.
+            if resp.status_code == 404 and _error_of(resp) == NO_SERIES_ERROR:
                 return []
             if resp.status_code != 200:
                 raise TimeseriesReadError(resp.status_code, entity_id, f"attr={attr}")
-            points = _normalise_columnar(resp.json(), attr)
+            try:
+                body = resp.json()
+            except ValueError as exc:
+                raise TimeseriesReadError(200, entity_id, f"attr={attr} body is not JSON") from exc
+            points = _normalise_columnar(body if isinstance(body, dict) else {}, attr)
             if points:
                 return points
         return []
 
     async def close(self) -> None:
         await self._client.aclose()
+
+
+def _error_of(resp: httpx.Response) -> str | None:
+    """The ``error`` field of a JSON error body, or None."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return None
+    return body.get("error") if isinstance(body, dict) else None
 
 
 def _normalise_columnar(body: dict, attr: str) -> list[dict[str, Any]]:

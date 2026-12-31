@@ -53,16 +53,22 @@ async def aggregate_tracker_day(
 
     points: list[dict] = []
     source_entity = tracker_id
-    try:
-        for eid in entity_candidates:
+    failed: TimeseriesReadError | None = None
+    for eid in entity_candidates:
+        try:
             points = await ts_client.fetch_power_series(eid, since, until)
-            if points:
-                source_entity = eid
-                break
-    except TimeseriesReadError as exc:
-        logger.error("aggregation: tracker %s not aggregated, tenant=%s: %s", tracker_id, tenant_id, exc)
+        except TimeseriesReadError as exc:   # still try the next candidate (the tracker's Device)
+            logger.warning("aggregation: read failed for %s (tracker %s, tenant=%s): %s",
+                           eid, tracker_id, tenant_id, exc)
+            failed, points = exc, []
+            continue
+        if points:
+            source_entity = eid
+            break
+    if not points and failed is not None:
+        logger.error("aggregation: tracker %s not aggregated, tenant=%s: %s", tracker_id, tenant_id, failed)
         return {"tracker_id": tracker_id, "date": target_day.isoformat(),
-                "skipped": True, "read_error": exc.status if exc.status is not None else "unreachable"}
+                "skipped": True, "read_error": failed.status if failed.status is not None else "unreachable"}
 
     generation_wh = trapezoidal_wh(points)
     result: dict[str, Any] = {

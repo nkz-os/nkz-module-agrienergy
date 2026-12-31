@@ -183,3 +183,53 @@ def test_the_internal_replay_says_error_when_reads_failed(monkeypatch):
                              headers={"X-Internal-Service-Secret": "test-internal-secret"})
     assert r.status_code == 200
     assert r.json()["status"] == "error"
+
+
+class ByEntityTimeseries(FakeTimeseries):
+    """Fails for the entities in ``failing``; returns ``points`` for the others."""
+
+    def __init__(self, points, failing):
+        super().__init__(points)
+        self.failing = set(failing)
+
+    async def fetch_power_series(self, entity_id, since, until, limit=5000):
+        self.calls.append(entity_id)
+        if entity_id in self.failing:
+            raise TimeseriesReadError(503, entity_id)
+        return list(self.points)
+
+
+TRACKER_WITH_DEVICE = {
+    "id": "urn:ngsi-ld:AgriEnergyTracker:t1",
+    "hasAgriParcel": {"object": "urn:ngsi-ld:AgriParcel:p1"},
+    "hasDevice": {"type": "Relationship", "object": "urn:ngsi-ld:Device:meter-1"},
+}
+DAY_POINTS = [{"ts": "2026-06-25T10:00:00Z", "value": 500.0}, {"ts": "2026-06-25T11:00:00Z", "value": 500.0}]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_tracker_read_still_tries_its_device(monkeypatch):
+    world = OrionWorld()
+    monkeypatch.setattr("app.services.daily_aggregation.get_orion",
+                        lambda tenant_id: FakeOrionClient(world, tenant_id))
+    ts = ByEntityTimeseries(DAY_POINTS, failing={TRACKER_WITH_DEVICE["id"]})
+
+    result = await aggregate_tracker_day("tenant-a", TRACKER_WITH_DEVICE, date(2026, 6, 25), ts, FakeFinBridge())
+
+    assert ts.calls == [TRACKER_WITH_DEVICE["id"], "urn:ngsi-ld:Device:meter-1"]
+    assert result["generation_wh"] == 500.0
+    assert result["source_entity"] == "urn:ngsi-ld:Device:meter-1"
+    assert "read_error" not in result
+
+
+@pytest.mark.asyncio
+async def test_a_failed_read_with_no_data_elsewhere_is_an_error(monkeypatch):
+    world = OrionWorld()
+    monkeypatch.setattr("app.services.daily_aggregation.get_orion",
+                        lambda tenant_id: FakeOrionClient(world, tenant_id))
+    ts = ByEntityTimeseries([], failing={TRACKER_WITH_DEVICE["id"]})
+
+    result = await aggregate_tracker_day("tenant-a", TRACKER_WITH_DEVICE, date(2026, 6, 25), ts, FakeFinBridge())
+
+    assert ts.calls == [TRACKER_WITH_DEVICE["id"], "urn:ngsi-ld:Device:meter-1"]
+    assert result["read_error"] == 503

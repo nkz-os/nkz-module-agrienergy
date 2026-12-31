@@ -79,20 +79,29 @@ async def test_an_unreachable_reader_raises(monkeypatch):
     assert err.value.status is None
 
 
-async def test_an_unknown_attribute_moves_on_to_the_next(monkeypatch):
+async def test_an_attribute_without_data_moves_on_to_the_next(monkeypatch):
+    # The reader answers 200 with an empty series for a well-formed attribute it does not hold.
     seen = []
 
     def handler(req):
         attr = req.url.params["attrs"]
         seen.append(attr)
         if attr == "measuredPowerW":
-            return httpx.Response(400, json={"error": "unknown attribute"})
+            return httpx.Response(200, json={"timestamps": [], "attributes": {}})
         return httpx.Response(200, json=_series(attr))
 
     client = _client_with(monkeypatch, handler)
     points = await client.fetch_power_series(ENTITY, DAY_START, DAY_END)
     assert seen == ["measuredPowerW", "powerW"]
     assert [p["value"] for p in points] == [500.0, 700.0]
+
+
+async def test_a_bad_request_raises(monkeypatch):
+    # 400 = a malformed request (no tenant, dates, aggregation), never "attribute not stored".
+    client = _client_with(monkeypatch, lambda req: httpx.Response(400, json={"error": "time_from and time_to are required"}))
+    with pytest.raises(TimeseriesReadError) as err:
+        await client.fetch_power_series(ENTITY, DAY_START, DAY_END)
+    assert err.value.status == 400
 
 
 async def test_an_entity_without_series_is_no_data(monkeypatch):
@@ -105,6 +114,25 @@ async def test_an_entity_without_series_is_no_data(monkeypatch):
     client = _client_with(monkeypatch, handler)
     assert await client.fetch_power_series(ENTITY, DAY_START, DAY_END) == []
     assert calls == ["measuredPowerW"]  # 404 is about the entity, not the attribute
+
+
+@pytest.mark.parametrize("response", [
+    httpx.Response(404, text="<html>Not Found</html>"),
+    httpx.Response(404, json={"detail": "Not Found"}),
+])
+async def test_any_other_not_found_raises(monkeypatch, response):
+    # A wrong route or base URL also answers 404: only the reader's own "no series" is no data.
+    client = _client_with(monkeypatch, lambda req: response)
+    with pytest.raises(TimeseriesReadError) as err:
+        await client.fetch_power_series(ENTITY, DAY_START, DAY_END)
+    assert err.value.status == 404
+
+
+async def test_a_body_that_is_not_json_raises(monkeypatch):
+    client = _client_with(monkeypatch, lambda req: httpx.Response(200, text="<html>proxy</html>"))
+    with pytest.raises(TimeseriesReadError) as err:
+        await client.fetch_power_series(ENTITY, DAY_START, DAY_END)
+    assert err.value.status == 200
 
 
 async def test_an_empty_day_is_no_data(monkeypatch):
