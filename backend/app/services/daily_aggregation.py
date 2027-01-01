@@ -8,7 +8,7 @@ from typing import Any
 
 from app.services.energy_integrator import trapezoidal_wh
 from app.services.finbridge_client import FinBridgeEmitter
-from app.services.ngsi_helpers import ref_agri_parcel_from_entity
+from app.services.ngsi_helpers import parcel_urn_of
 from app.services.orion import get_orion, prop, resolve_device_ref
 from app.services import solar_model as sm
 from app.services.timeseries_client import TimeseriesReadError, TimeseriesReaderClient
@@ -139,7 +139,7 @@ async def run_tenant_daily_aggregation(
     results: list[dict[str, Any]] = []
     try:
         for tracker in trackers:
-            if not ref_agri_parcel_from_entity(tracker) and not tracker.get("hasAgriParcel"):
+            if not parcel_urn_of(tracker):
                 continue
             results.append(await aggregate_tracker_day(
                 tenant_id, tracker, target_day, ts_client, finbridge,

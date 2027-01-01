@@ -22,14 +22,29 @@ def get_control_status_from_tracker(tracker: dict) -> str:
     return raw if raw in ("ok", "degraded") else "ok"
 
 
-def tracker_parcel_urn(tracker: dict) -> str | None:
-    """Parcel URN from ``hasAgriParcel`` / ``refAgriParcel`` (Relationship or plain string)."""
-    for attr in ("hasAgriParcel", "refAgriParcel"):
-        raw = tracker.get(attr)
-        if isinstance(raw, dict):
-            raw = raw.get("object")
-        if isinstance(raw, str) and raw.strip():
-            return raw.strip()
+# The platform @context maps both names to this IRI, so an entity written with
+# ``hasAgriParcel`` can come back as ``refAgriParcel``, or as the IRI itself when the
+# term is missing from the context the reader sent. New entities write ``hasAgriParcel``.
+PARCEL_LINK_IRI = "https://smartdatamodels.org/dataModel.Agrifood/hasAgriParcel"
+PARCEL_LINK_NAMES = ("hasAgriParcel", "refAgriParcel", PARCEL_LINK_IRI)
+
+
+def _link_target(raw) -> str | None:
+    if isinstance(raw, list):
+        raw = raw[0] if raw else None
+    if isinstance(raw, dict):
+        raw = raw.get("object") or raw.get("value") or raw.get("@id")
+    if isinstance(raw, str) and raw.strip():
+        return raw.strip()
+    return None
+
+
+def parcel_urn_of(entity: dict) -> str | None:
+    """Parcel URN an entity is linked to, under any name the broker returns it with."""
+    for name in PARCEL_LINK_NAMES:
+        target = _link_target(entity.get(name))
+        if target:
+            return target
     return None
 
 
@@ -58,11 +73,3 @@ def entity_name(entity: dict) -> str:
     if isinstance(name, str):
         return name
     return entity.get("id", "")
-
-
-def ref_agri_parcel_from_entity(entity: dict) -> str | None:
-    """Extract parcel URN from hasAgriParcel relationship."""
-    ref = entity.get("hasAgriParcel") or {}
-    if isinstance(ref, dict):
-        return ref.get("object") or ref.get("value")
-    return str(ref) if ref else None

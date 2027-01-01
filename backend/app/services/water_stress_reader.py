@@ -18,6 +18,8 @@ from typing import Any
 
 import httpx
 
+from app.services.ngsi_helpers import parcel_urn_of
+
 logger = logging.getLogger(__name__)
 
 # Producer id contract (crop-health): one parcel-level assessment per UTC day,
@@ -94,10 +96,7 @@ def _to_state(entity: dict) -> CropHealthState:
 
 
 def _belongs_to(entity: dict, parcel_urn: str) -> bool:
-    return any(
-        _unwrap(entity.get(attr)) == parcel_urn
-        for attr in ("hasAgriParcel", "refAgriParcel")
-    )
+    return parcel_urn_of(entity) == parcel_urn
 
 
 def _pick_freshest(entities: list[dict], parcel_urn: str) -> CropHealthState | None:

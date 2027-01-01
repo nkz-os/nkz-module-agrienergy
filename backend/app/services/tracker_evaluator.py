@@ -20,7 +20,7 @@ from app.engines.elevation import ElevationService
 from app.engines.pv_engine import PVEngine, PVSpec
 from app.services.device_command_client import DeviceCommandClient
 from app.services.mpc_context import enrich_mpc_context
-from app.services.ngsi_helpers import tracker_parcel_urn
+from app.services.ngsi_helpers import parcel_urn_of
 from app.services.orion import get_entity_or_none, prop, resolve_device_ref
 from app.config import get_settings
 from app.services.water_stress_reader import fetch_crop_health_state, gate_biology
@@ -119,7 +119,7 @@ async def compute_tracker_target(
     so the caller can isolate the failure per tracker.
     """
     tracker_id = tracker.get("id")
-    parcel_id = tracker.get("hasAgriParcel", {}).get("object", "urn:ngsi-ld:AgriParcel:Default")
+    parcel_id = parcel_urn_of(tracker) or "urn:ngsi-ld:AgriParcel:Default"
 
     _dim = tracker.get("panelDimension", {}).get("value", {})
     p_width = float(
@@ -243,7 +243,7 @@ async def compute_tracker_target(
             terrain_aspect=parcel_aspect,
         )
     now = datetime.now(timezone.utc)
-    biology_parcel = tracker_parcel_urn(tracker)
+    biology_parcel = parcel_urn_of(tracker)
     state = await fetch_crop_health_state(orion, tenant_id, biology_parcel, now=now)
     biology, reason = gate_biology(
         state, max_age_s=get_settings().water_stress_max_age_s, now=now

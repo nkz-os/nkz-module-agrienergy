@@ -22,7 +22,7 @@ from app.models import (
     SignalMappingItem,
     SignalMappingUpdate,
 )
-from app.services.ngsi_helpers import entity_name, ref_agri_parcel_from_entity
+from app.services.ngsi_helpers import entity_name, parcel_urn_of
 from app.services.signal_resolver import parse_signal_mapping
 from app.services.orion import get_entity_or_none, prop, rel
 from app.services.subscriptions import ensure_subscriptions
@@ -76,10 +76,10 @@ async def _trackers_of(orion, park: dict) -> list[dict]:
     """A GreenEnergyGenerator's trackers by refGreenEnergyGenerator; an old park's by parcel."""
     if park.get("type") == sm.PARK:
         return [t for t in await _all(orion, sm.TRACKER) if sm.park_of(t) == park["id"]]
-    parcel_urn = ref_agri_parcel_from_entity(park)
+    parcel_urn = parcel_urn_of(park)
     if not parcel_urn:
         return []
-    return [t for t in await _all(orion, sm.LEGACY_TRACKER) if ref_agri_parcel_from_entity(t) == parcel_urn]
+    return [t for t in await _all(orion, sm.LEGACY_TRACKER) if parcel_urn_of(t) == parcel_urn]
 
 
 def _algorithm_summary(park: dict) -> dict:
@@ -132,7 +132,7 @@ async def get_parks(orion=Depends(orion_dep)):
             if not park_id:
                 continue
             trackers = await _trackers_of(orion, p)
-            parcel_urn = ref_agri_parcel_from_entity(p) or ""
+            parcel_urn = parcel_urn_of(p) or ""
             parcel_name: str | None = None
             if parcel_urn:
                 try:
@@ -193,7 +193,7 @@ async def create_tracker(park_id: str, body: CreateTrackerRequest, orion=Depends
     entity = sm.build_tracker(
         sm.new_tracker_id(),
         name=body.name, lon=body.lon, lat=body.lat, park_id=park_id,
-        parcel_urn=ref_agri_parcel_from_entity(park),
+        parcel_urn=parcel_urn_of(park),
         axis_azimuth_deg=body.axis_azimuth,
         panel_length=body.panel_length, panel_width=body.panel_width,
         nominal_power=body.nominal_power, clearance_height=body.clearance_height,
