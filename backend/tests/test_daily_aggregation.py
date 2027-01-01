@@ -27,6 +27,7 @@ class FakeFinBridge:
 
     async def emit_daily_aggregation(self, **kwargs):
         self.emitted.append(kwargs)
+        return "emitted"
 
 
 @pytest.mark.asyncio
