@@ -27,8 +27,6 @@ spec:
                   value: "http://api-gateway-service:5000/ngsi-ld-context.json"
                 - name: TIMESERIES_READER_URL
                   value: "http://timeseries-reader-service:5000"
-                - name: AGRIENERGY_N8N_WEBHOOK_URL
-                  value: "http://n8n-webhook-service:5678/webhook/agrienergy-aggregation"
                 - name: KEYCLOAK_URL
                   value: "http://keycloak-service:8080/auth"
                 - name: KEYCLOAK_REALM
