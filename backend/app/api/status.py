@@ -26,7 +26,7 @@ from app.services.ngsi_helpers import (
     get_control_status_from_tracker,
     get_float_attr,
     numeric_attributes_from_entity,
-    tracker_parcel_urn,
+    parcel_urn_of,
 )
 from app.services.orion import get_entity_or_none
 from app.services.water_stress_reader import fetch_crop_health_state
@@ -95,7 +95,7 @@ async def get_tracker_status(
         active_algorithm_id = algo_attr["id"]
 
     crop_shade = None
-    parcel_urn = tracker_parcel_urn(tracker)
+    parcel_urn = parcel_urn_of(tracker)
     if parcel_urn:
         state = await fetch_crop_health_state(orion, tenant_id, parcel_urn)
         if state and state.shade_fraction is not None and state.shade_observed_at is not None:

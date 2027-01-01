@@ -11,7 +11,7 @@ from app.services.actuator_metrics import (
     compute_mpc_economics,
 )
 from app.services.forecast_client import ForecastClient
-from app.services.ngsi_helpers import ref_agri_parcel_from_entity
+from app.services.ngsi_helpers import parcel_urn_of
 
 
 # Proposed orientation for economics gate (maximize preset default).
@@ -34,9 +34,7 @@ async def enrich_mpc_context(
     module_area_m2: float,
 ) -> dict[str, Any]:
     """Add ``forecast``, ``actuator``, and ``economics`` groups (fail-safe)."""
-    parcel_id = ref_agri_parcel_from_entity(tracker) or tracker.get(
-        "hasAgriParcel", {}
-    ).get("object", "")
+    parcel_id = parcel_urn_of(tracker) or ""
 
     forecast_client = ForecastClient(tenant_id)
     try:
