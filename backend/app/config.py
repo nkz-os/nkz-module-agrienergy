@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     # How often installed tenants' subscriptions are re-converged (see services/subscriptions.py).
     subscription_heal_minutes: int = 60
 
-    # N8N webhook for daily aggregation (Odoo/FinBridge). If empty, FinBridgeEmitter uses in-cluster default.
+    # N8N webhook for daily aggregation (Odoo/FinBridge). If empty, daily totals are not sent.
     agrienergy_n8n_webhook_url: str = ""  # e.g. https://n8n.example.com/webhook/agrienergy-aggregation
 
     # Internal cron / entity-manager callbacks (K8s Secret internal-service-secret)

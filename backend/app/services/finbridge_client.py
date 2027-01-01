@@ -15,7 +15,9 @@ class FinBridgeEmitter:
         self.settings = get_settings()
         self.webhook_url = (
             getattr(self.settings, "agrienergy_n8n_webhook_url", None) or ""
-        ).strip() or "http://n8n-webhook-service:5678/webhook/agrienergy-aggregation"
+        ).strip()
+        if not self.webhook_url:
+            logger.info("aggregation webhook not configured: daily totals are not sent")
 
     async def emit_daily_aggregation(
         self,
@@ -24,10 +26,14 @@ class FinBridgeEmitter:
         generation_wh: float,
         consumption_wh: float = 0.0,
         aggregation_date: date | None = None,
-    ):
+    ) -> str:
         """
         Emit daily energy balance to N8N → Odoo (energy communities).
+
+        Returns ``"not_configured"`` (no address, nothing sent), ``"emitted"`` or ``"failed"``.
         """
+        if not self.webhook_url:
+            return "not_configured"
         day = aggregation_date or datetime.utcnow().date()
         payload = {
             "tenant_id": tenant_id,
@@ -47,8 +53,10 @@ class FinBridgeEmitter:
                  )
                  if res.status_code >= 400:
                     logger.warning(f"Failed to post aggregation. Code: {res.status_code}")
-                 else:
-                    logger.debug(f"Emitted financial aggregation for {tracker_id}: {generation_wh}Wh")
+                    return "failed"
+                 logger.debug(f"Emitted financial aggregation for {tracker_id}: {generation_wh}Wh")
+                 return "emitted"
 
         except Exception as e:
             logger.error(f"Error emitting aggregation event to bridge: {e}")
+            return "failed"

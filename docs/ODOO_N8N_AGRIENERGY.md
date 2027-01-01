@@ -4,7 +4,7 @@ Energy communities integration: daily generation Wh per tracker flows to Odoo vi
 
 ## Webhook contract
 
-**Endpoint:** `POST {AGRIENERGY_N8N_WEBHOOK_URL}` (default in-cluster: `http://n8n-webhook-service:5678/webhook/agrienergy-aggregation`)
+**Endpoint:** `POST {AGRIENERGY_N8N_WEBHOOK_URL}` (no default: when it is empty, nothing is sent)
 
 **Payload (JSON):**
 

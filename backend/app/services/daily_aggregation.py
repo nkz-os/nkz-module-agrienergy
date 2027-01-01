@@ -88,14 +88,13 @@ async def aggregate_tracker_day(
         return result
 
     if emit_finbridge:
-        await finbridge.emit_daily_aggregation(
+        result["finbridge"] = await finbridge.emit_daily_aggregation(
             tenant_id=tenant_id,
             tracker_id=tracker_id,
             generation_wh=generation_wh,
             consumption_wh=0.0,
             aggregation_date=target_day,
         )
-        result["finbridge"] = "emitted"
 
     if write_orion and tracker.get("type") not in _NO_BROKER_SNAPSHOT:
         orion = get_orion(tenant_id)
